@@ -1,0 +1,2 @@
+package android.net;
+public class ConnectivityManager { public boolean registered,fail; public void registerDefaultNetworkCallback(NetworkCallback c){if(fail)throw new SecurityException();registered=true;} public void unregisterNetworkCallback(NetworkCallback c){registered=false;} public static class NetworkCallback {public void onAvailable(Network n){} public void onLost(Network n){} public void onCapabilitiesChanged(Network n,NetworkCapabilities c){}} }

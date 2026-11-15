@@ -1,0 +1,283 @@
+package com.batvss.app;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.text.DateFormat;
+import java.util.Date;
+
+public class MainActivity extends Activity {
+ private TextView protectionText;
+ private TextView statusTitle,lastEvent;private Button controlButton;
+ private boolean settingsPage; private TextView diagnosticsText;
+ private boolean dark; private int themeMode;
+ private int ink,muted,card,border,brandInk,statusBg,statusBorder,primaryBg,primaryInk;
+ private void configureAppearance(){
+  themeMode=State.prefs(this).getInt("appearance",0);
+  boolean systemDark=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+  dark=themeMode==2 || (themeMode==0 && systemDark);
+  setTheme(dark?R.style.AppThemeDark:R.style.AppTheme);
+  ink=Color.parseColor(dark?"#F6F1EA":"#17191C");
+  muted=Color.parseColor(dark?"#BEB3A8":"#65616A");
+  card=Color.parseColor(dark?"#222429":"#FFFFFF");
+  border=Color.parseColor(dark?"#3A3C42":"#ECE6E0");
+  brandInk=Color.parseColor(dark?"#FFCB9A":"#5D2A1A");
+  statusBg=Color.parseColor(dark?"#33271F":"#FDEEE3");
+  statusBorder=Color.parseColor(dark?"#60412B":"#EDCCB4");
+  primaryBg=Color.parseColor(dark?"#FFB46B":"#17191C");
+  primaryInk=Color.parseColor(dark?"#21160E":"#FFFFFF");
+ }
+ private void chooseAppearance(){
+  new AlertDialog.Builder(this).setTitle("Appearance")
+   .setSingleChoiceItems(new String[]{"System", "Light", "Dark"},themeMode,(dialog,which)->{
+    dialog.dismiss();
+    if(which!=themeMode){State.prefs(this).edit().putInt("appearance",which).apply();recreate();}
+   }).setNegativeButton("Cancel",null).show();
+ }
+ private LinearLayout page;private TextView stateText,permissionText;private final Handler handler=new Handler(Looper.getMainLooper());
+ private final Runnable refresh=new Runnable(){public void run(){updateStatus();handler.postDelayed(this,2000);}};
+ private int setupStep=-1;private boolean settingsOpened;private static final int EXPORT=90,NOTIFICATIONS=91;
+ private static final String[] STEPS={"Accessibility","Notification access","Display over other apps","Battery optimization","Notifications","Manufacturer startup settings","TeamViewer Host settings"};
+ private static final String[] HELP={
+  "Enable TVSA screen-sharing assistant under installed accessibility services. TVSA inspects permission dialogs and confirms recognized TeamViewer requests while running. It does not record or upload screen contents.",
+  "Allow TVSA Host monitor. Android grants broad notification access; TVSA only checks Host service notifications and does not store message contents.",
+  "Allow TVSA to display over other apps. This permission helps Android allow Host recovery from the background; no floating overlay is shown.",
+  "Allow unrestricted battery use for TVSA. Also disable unused-app permission removal in App info. Manufacturer restrictions may still delay monitoring.",
+  "Allow TVSA notifications so the running state and Stop action remain visible.",
+  "If your device has Auto-start, Sleeping apps or Deep sleeping apps, allow TVSA and TeamViewer Host. These controls differ by manufacturer. TVSA cannot verify all of them.",
+  "For TeamViewer Host: enable notifications, allow unrestricted battery use and disable unused-app permission removal. Complete Host account assignment in TeamViewer itself. TVSA never handles your TeamViewer credentials."};
+ @Override public void onCreate(Bundle b){configureAppearance();super.onCreate(b);if(Build.VERSION.SDK_INT>=31)getSplashScreen().setOnExitAnimationListener(splash->{
+  splash.animate().alpha(0f).setDuration(180).withEndAction(splash::remove).start();
+ });if(b!=null)settingsPage=b.getBoolean("settingsPage",false);build();if(b!=null){setupStep=b.getInt("step",-1);settingsOpened=b.getBoolean("settingsOpened",false);}}
+ @Override public void onSaveInstanceState(Bundle out){out.putBoolean("settingsPage",settingsPage);out.putInt("step",setupStep);out.putBoolean("settingsOpened",settingsOpened);super.onSaveInstanceState(out);}
+ @Override protected void onResume(){super.onResume();handler.post(refresh);if(settingsOpened){settingsOpened=false;handler.postDelayed(this::showStep,300);}}
+ @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
+ private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
+ private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));page.addView(t);return t;}
+ private void heading(String s){TextView t=text(s,23,ink);t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));t.setTextSize(18);t.setPadding(0,dp(22),0,dp(8));}
+ private GradientDrawable surface(int color,int stroke,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));if(stroke!=0)g.setStroke(dp(1),stroke);return g;}
+ private int blend(int a,int b,float amount){return Color.rgb((int)(Color.red(a)*(1-amount)+Color.red(b)*amount),(int)(Color.green(a)*(1-amount)+Color.green(b)*amount),(int)(Color.blue(a)*(1-amount)+Color.blue(b)*amount));}
+ private GradientDrawable polished(int color,int stroke,int radius){
+  GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{blend(color,Color.WHITE,dark?.045f:.015f),color});
+  g.setCornerRadius(dp(radius));g.setStroke(dp(1),stroke);return g;
+ }
+ private void panel(TextView view,boolean accent){
+  GradientDrawable base=polished(accent?statusBg:card,accent?statusBorder:border,18);
+  if(accent){
+   GradientDrawable stripe=surface(brandInk,0,2);
+   android.graphics.drawable.LayerDrawable layers=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base,stripe});
+   layers.setLayerWidth(1,dp(3));layers.setLayerGravity(1,Gravity.LEFT|Gravity.FILL_VERTICAL);layers.setLayerInset(1,dp(10),dp(20),0,dp(20));view.setBackground(layers);
+  }else view.setBackground(base);
+  view.setPadding(dp(accent?24:18),dp(18),dp(18),dp(18));view.setElevation(dp(1));
+ }
+ private Button button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);boolean primary=title.equals("Start assistant");
+  b.setTextColor(primary?primaryInk:ink);b.setTextSize(15);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setLetterSpacing(.015f);b.setElevation(dp(primary?2:1));
+  int fill=primary?primaryBg:card;int edge=primary?blend(primaryBg,brandInk,.35f):blend(border,brandInk,.12f);
+  android.graphics.drawable.RippleDrawable ripple=new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(primary?0x22000000:(dark?0x24FFCB9A:0x185D2A1A)),polished(fill,edge,16),surface(Color.WHITE,0,16));
+  b.setBackground(ripple);b.setPadding(dp(20),dp(14),dp(20),dp(14));b.setMinHeight(dp(54));
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(12);page.addView(b,p);b.setOnClickListener(v->action.run());if(title.equals("Connection help"))icon(b,R.drawable.ic_help,ink);return b;
+ }
+ private void icon(Button button,int resource,int color){
+  android.graphics.drawable.Drawable d=getDrawable(resource).mutate();d.setTint(color);d.setBounds(0,0,dp(18),dp(18));button.setCompoundDrawablesRelative(d,null,null,null);button.setCompoundDrawablePadding(dp(8));
+ }
+ private void enter(View view){
+  if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+  view.setAlpha(0f);view.setTranslationY(dp(8));view.animate().alpha(1f).translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+ }
+ private void styleInput(EditText input){
+  android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+  states.addState(new int[]{android.R.attr.state_focused},polished(card,brandInk,14));states.addState(new int[]{},polished(card,border,14));input.setBackground(states);
+  input.setTextColor(ink);input.setHintTextColor(muted);input.setTextSize(15);input.setPadding(dp(16),dp(15),dp(16),dp(15));input.setMinHeight(dp(56));
+  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(6);input.setLayoutParams(params);
+ }
+ @Override public void onBackPressed(){if(settingsPage){settingsPage=false;build();updateStatus();}else super.onBackPressed();}
+ private void build(){
+  protectionText=null;stateText=null;permissionText=null;diagnosticsText=null;statusTitle=null;lastEvent=null;controlButton=null;
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackground(new JupiterBackdrop(dark));
+  page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(22),dp(16),dp(22),dp(28));
+  android.widget.FrameLayout wrapper=new android.widget.FrameLayout(this);wrapper.addView(page,new android.widget.FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels,dp(600)),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));scroll.addView(wrapper);setContentView(scroll);
+  if(Build.VERSION.SDK_INT>=29)scroll.setForceDarkAllowed(false);
+  getWindow().setStatusBarColor(dark?Color.rgb(22,39,53):Color.rgb(246,232,218));
+  getWindow().setNavigationBarColor(dark?Color.rgb(17,24,34):Color.rgb(233,240,244));
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController controller=getWindow().getInsetsController();
+   if(controller!=null){int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;controller.setSystemBarsAppearance(dark?0:flags,flags);}
+  }else{int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;if(!dark&&Build.VERSION.SDK_INT>=27)flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;getWindow().getDecorView().setSystemUiVisibility(flags);}
+  scroll.setOnApplyWindowInsetsListener((v,i)->{
+   if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);}
+   else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+   return i;
+  });
+  LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);
+  ImageView planet=new ImageView(this);planet.setImageResource(R.drawable.app_logo);planet.setScaleType(ImageView.ScaleType.FIT_CENTER);planet.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  LinearLayout.LayoutParams planetParams=new LinearLayout.LayoutParams(dp(72),dp(80));planetParams.setMarginEnd(0);brand.addView(planet,planetParams);
+  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.tvsa_wordmark);logo.setScaleType(ImageView.ScaleType.MATRIX);
+  // Keep the wordmark next to the planet; leave unused width toward Settings.
+  logo.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
+   android.graphics.drawable.Drawable artwork=logo.getDrawable();
+   float scale=Math.min((float)(r-l)/artwork.getIntrinsicWidth(),(float)(b-t)/artwork.getIntrinsicHeight());
+   android.graphics.Matrix matrix=new android.graphics.Matrix();matrix.setScale(scale,scale);
+   matrix.postTranslate(0,((b-t)-artwork.getIntrinsicHeight()*scale)/2f);logo.setImageMatrix(matrix);
+  });logo.setContentDescription("TVSA — TeamViewer Support App");
+  LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(0,dp(62),1);logoParams.setMarginEnd(dp(12));brand.addView(logo,logoParams);
+  ImageButton gear=new ImageButton(this);gear.setImageResource(settingsPage?R.drawable.ic_back:R.drawable.ic_settings);gear.setImageTintList(android.content.res.ColorStateList.valueOf(ink));gear.setPadding(dp(12),dp(12),dp(12),dp(12));
+  gear.setContentDescription(settingsPage?"Back":"Settings");gear.setTooltipText(settingsPage?"Back":"Settings");
+  gear.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x228AC7D9),surface(card,border,24),surface(Color.WHITE,0,24)));
+  brand.addView(gear,new LinearLayout.LayoutParams(dp(48),dp(48)));page.addView(brand);
+  gear.setOnClickListener(v->{settingsPage=!settingsPage;build();updateStatus();});
+  if(settingsPage){TextView title=text("Settings",30,ink);title.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));title.setPadding(0,dp(20),0,0);text("Make it work your way",12,muted);}
+  else{text("Your screen-sharing companion",12,muted).setPadding(0,dp(8),0,0);}
+  enter(page);
+  if(settingsPage){buildSettings();return;}
+  LinearLayout root=page;
+  LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);hero.setPadding(dp(18),dp(16),dp(18),dp(18));hero.setBackground(polished(card,blend(border,brandInk,.18f),22));hero.setElevation(dp(2));
+  LinearLayout.LayoutParams heroParams=new LinearLayout.LayoutParams(-1,-2);heroParams.topMargin=dp(16);root.addView(hero,heroParams);page=hero;
+  text("ASSISTANT STATUS",10,muted).setLetterSpacing(.12f);
+  statusTitle=text("Checking status",24,ink);statusTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  stateText=text("",14,muted);stateText.setLineSpacing(dp(2),1);
+  lastEvent=text("",11,muted);lastEvent.setPadding(0,dp(12),0,dp(4));
+  controlButton=button("Start assistant",()->{if(State.enabled(this))stopAssistant();else startAssistant();});
+  page=root;
+  heading("Device readiness");permissionText=text("",14,ink);permissionText.setLineSpacing(dp(7),1);panel(permissionText,false);
+  LinearLayout quick=new LinearLayout(this);quick.setOrientation(LinearLayout.HORIZONTAL);
+  Button setup=button("Review setup",()->{setupStep=0;showStep();});page.removeView(setup);
+  Button host=button("Open Host",()->{Intent launch=getPackageManager().getLaunchIntentForPackage(State.HOST);if(launch!=null)open(launch);else toast("Install TeamViewer Host first.");});page.removeView(host);
+  LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.setMarginEnd(dp(6));LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);right.setMarginStart(dp(6));quick.addView(setup,left);quick.addView(host,right);
+  LinearLayout.LayoutParams quickParams=new LinearLayout.LayoutParams(-1,-2);quickParams.topMargin=dp(12);page.addView(quick,quickParams);
+  button("USSD protection",this::chooseUssdProtection);
+  protectionText=text(UssdProtection.summary(this),11,muted);
+  button("Connection help",this::connectionHelp);
+  text("Black screen or connection stuck? Start here.",11,muted);
+  TextView hint=text("Theme, startup and diagnostics are in Settings.",11,muted);hint.setGravity(Gravity.CENTER);hint.setPadding(dp(4),dp(20),dp(4),0);
+  updateStatus();
+ }
+
+ private void chooseUssdProtection(){
+  new AlertDialog.Builder(this).setTitle("Temporary USSD protection")
+   .setItems(new String[]{"Protect for 2 minutes","Protect for 5 minutes","Protect for 15 minutes","End manual protection"},(d,which)->{
+    if(which==3)UssdProtection.endManual(this);else UssdProtection.startManual(this,new int[]{2,5,15}[which]);
+    updateStatus();toast(which==3?"Manual protection ended. Automatic detection still applies.":"Host recovery and automatic confirmation are temporarily paused.");
+   }).setNegativeButton("Cancel",null).show();
+ }
+ private void reportIncident(){
+  String[] kinds={"Black screen","White screen","Stuck at Starting screen sharing","Mark incident resolved"};
+  new AlertDialog.Builder(this).setTitle("Report remote-viewer issue").setItems(kinds,(d,which)->{
+   if(which==3){IncidentStore.resolve(this);toast("Incident closed.");}
+   else toast(IncidentStore.record(this,kinds[which])?"Incident and local context saved. No recovery action was taken.":"Already recorded. Mark it resolved before reporting the same incident again.");
+  }).setNegativeButton("Cancel",null).show();
+ }
+ private void connectionHelp(){
+  new AlertDialog.Builder(this).setTitle("Connection help").setMessage(ConnectionHealth.read(this)+"\n\nFor black, white or stuck video:\n1. Unlock the device and check for a sharing dialog.\n2. Open Host and verify its account assignment and permissions.\n3. Disconnect the remote session, then reconnect.\n4. Test with the Android home screen. Protected apps may block capture.\n5. If it still hangs, use Host app settings to stop and reopen Host manually. This ends its sessions. TVSA cannot force-stop another app.\n\nFor mobile-data interruptions during USSD: enable temporary USSD protection first and compare with stable Wi-Fi. Review Host Eco Mode and both apps' battery restrictions. TVSA cannot restore the carrier session or guarantee TeamViewer reconnection.")
+   .setPositiveButton("Open Host",(d,w)->{Intent launch=getPackageManager().getLaunchIntentForPackage(State.HOST);if(launch!=null)open(launch);else toast("Host is not installed.");})
+   .setNeutralButton("Host settings",(d,w)->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+State.HOST))))
+   .setNegativeButton("Close",null).show();
+ }
+ private void buildSettings(){
+  heading("USSD protection");
+  Switch ussd=new Switch(this);ussd.setText("Automatic phone / USSD protection");ussd.setChecked(State.prefs(this).getBoolean("ussdAuto",true));page.addView(ussd);
+  ussd.setOnCheckedChangeListener((b,on)->{State.prefs(this).edit().putBoolean("ussdAuto",on).apply();LogStore.write(this,on?"Automatic USSD protection enabled":"Automatic USSD protection disabled");updateStatus();});
+  text("Defers Host recovery and automatic sharing confirmation while a recognized phone app is visible, and for 30 seconds afterward. This also protects ordinary dialer use; it cannot identify every manufacturer's USSD screen. Detection uses app identity, not USSD text. Codes and responses are not stored. Existing remote sessions continue.",13,muted);
+  button("Temporary USSD protection",this::chooseUssdProtection);
+  protectionText=text(UssdProtection.summary(this),13,muted);
+  text("Use 2, 5 or 15 minutes before a query when automatic detection is unavailable. The timer expires automatically and clears on reboot. Protection cannot prevent carrier errors or restore an expired USSD response.",13,muted);
+  heading("Support mode");
+  Switch diagnostic=new Switch(this);diagnostic.setText("Diagnostic only");diagnostic.setChecked(State.prefs(this).getBoolean("diagnosticOnly",false));page.addView(diagnostic);diagnostic.setOnCheckedChangeListener((b,on)->{State.prefs(this).edit().putBoolean("diagnosticOnly",on).apply();LogStore.write(this,on?"Diagnostic-only mode enabled":"Automatic assistance enabled");});
+  text("While the assistant is running, observe recognized dialogs without confirming them or reopening Host. Each observed dialog is logged once while it remains in the foreground. Existing TeamViewer sessions are not stopped.",13,muted);
+  button("Report connection issue",this::reportIncident);
+  text("Reports are stored locally with diagnostics. Repeated reports of the same open issue are ignored until you mark it resolved. Export them from Diagnostics below.",13,muted);
+  heading("Appearance");button("Theme: "+new String[]{"System","Light","Dark"}[themeMode],this::chooseAppearance);
+  heading("Permissions & startup");button("Guided setup",()->{setupStep=0;showStep();});
+  button("TVSA app & battery settings",()->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
+  Switch resume=new Switch(this);resume.setText("Resume after device restart");resume.setPadding(0,dp(16),0,dp(12));resume.setChecked(State.prefs(this).getBoolean("resume",true));page.addView(resume);resume.setOnCheckedChangeListener((b,on)->State.prefs(this).edit().putBoolean("resume",on).apply());
+  text("Resume works after a normal restart, potentially after the first unlock. Force stop and manufacturer restrictions can prevent it.",13,muted);
+  Switch recovery=new Switch(this);recovery.setText("Reopen Host when its service is missing");recovery.setPadding(0,dp(12),0,dp(12));recovery.setChecked(State.prefs(this).getBoolean("recoverHost",true));page.addView(recovery);recovery.setOnCheckedChangeListener((b,on)->State.prefs(this).edit().putBoolean("recoverHost",on).apply());
+  text("Only a missing service signal triggers recovery. Unknown state never triggers a launch. Failed attempts slow down automatically.",13,muted);
+  heading("Remote configuration");
+  Switch remote=new Switch(this);remote.setText("Read selectors from ntfy.sh");remote.setChecked(State.prefs(this).getBoolean("remote",true));page.addView(remote);
+  remote.setOnCheckedChangeListener((b,on)->RemoteConfig.setEnabled(this,on));
+  text("ntfy topic",12,muted);
+  EditText topic=new EditText(this);topic.setSingleLine(true);topic.setHint("ntfy topic");topic.setText(State.prefs(this).getString("topic",State.DEFAULT_TOPIC));page.addView(topic);styleInput(topic);
+  button("Save topic",()->{String s=topic.getText().toString().trim();if(!s.matches("[A-Za-z0-9_-]{1,128}")){topic.setError("Use 1-128 letters, digits, hyphens or underscores");return;}
+   RemoteConfig.setTopic(this,s);toast("Topic saved; the local selector is active until a valid update arrives.");});
+  button("Use local selector",()->{RemoteConfig.useLocal(this);remote.setChecked(false);toast("Remote configuration disabled; local selector selected.");});
+  text("Read-only HTTPS polling, about once a minute while awake. No screen contents or logs are sent. The topic is a shared configuration channel: anyone able to publish to it can change the selector. Remote selectors still require a recognized TeamViewer capture dialog.",13,muted);
+  heading("Diagnostics");diagnosticsText=text(Diagnostics.read(this),13,muted);diagnosticsText.setTextIsSelectable(true);panel(diagnosticsText,false);diagnosticsText.setLineSpacing(dp(3),1);
+  button("View event log",()->new AlertDialog.Builder(this).setTitle("Event log (max 256 KiB)").setMessage(LogStore.read(this)).setPositiveButton("Close",null).show());
+  button("Export diagnostics",()->open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"TVSA-diagnostics.txt"),92));
+
+  button("Export event log",()->open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"TVSA-events.txt"),EXPORT));
+  button("Clear event log",()->new AlertDialog.Builder(this).setTitle("Clear event log?").setMessage("Stored events will be removed. Monitoring will continue.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{LogStore.clear(this);toast("Event log cleared.");}).show());
+  text("TVSA 0.8.0 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
+ }
+ private void updateStatus(){
+  if(protectionText!=null)protectionText.setText(UssdProtection.summary(this));
+  if(diagnosticsText!=null)diagnosticsText.setText(Diagnostics.read(this));
+  if(stateText==null)return;
+  boolean enabled=State.enabled(this);
+  String s=!enabled?"Stopped":!MonitorService.active?"Enabled — service is not running":State.prefs(this).getString("status","Starting assistant…");
+  Boolean host=HostNotificationService.hostRunning();
+  boolean access=State.accessibility(this),listener=State.listener(this),overlay=Settings.canDrawOverlays(this),battery=State.battery(this),installed=State.hostInstalled(this);
+  boolean ready=access&&listener&&overlay&&battery&&installed;
+  boolean observe=State.prefs(this).getBoolean("diagnosticOnly",false);
+  statusTitle.setText(enabled&&observe?"Diagnostic only":!enabled?"Assistant paused":!MonitorService.active?"Starting assistant":!access||!listener?"Needs attention":Boolean.TRUE.equals(host)?"Watching for requests":"Checking TeamViewer");
+  statusTitle.setTextColor(enabled&&MonitorService.active&&access&&listener&&Boolean.TRUE.equals(host)?(dark?Color.rgb(144,215,191):Color.rgb(31,106,82)):ink);
+  stateText.setText(enabled&&observe?"Observing only. Automatic confirmation and Host recovery are disabled.":!enabled?"Start the assistant to accept recognized TeamViewer sharing requests.":!MonitorService.active?"Waiting for the monitoring service to start.":!access?"Enable accessibility in Review setup.":!listener?"Enable notification access in Review setup.":Boolean.TRUE.equals(host)?"TeamViewer Host is running. Sharing requests will be checked automatically.":s);
+  if(enabled&&!observe&&MonitorService.active&&UssdProtection.active(this)){
+   statusTitle.setText("USSD protection active");stateText.setText("Host recovery and automatic sharing confirmation are paused. Existing sessions continue. "+UssdProtection.summary(this));
+  }
+  long time=State.prefs(this).getLong("lastAccepted",0);lastEvent.setText(time>0?"Last confirmation · "+DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(time)):"No confirmation sent yet");
+  String action=enabled?"Pause assistant":"Start assistant";
+  if(!action.contentEquals(controlButton.getText())||controlButton.getCompoundDrawablesRelative()[0]==null){controlButton.setText(action);icon(controlButton,enabled?R.drawable.ic_pause:R.drawable.ic_play,primaryInk);if(android.animation.ValueAnimator.areAnimatorsEnabled()){controlButton.setAlpha(.65f);controlButton.animate().alpha(1).setDuration(160).start();}}
+  permissionText.setText((ready?"✓  Required setup is ready":"○  Setup needs review")+"\n"+(installed?"✓  TeamViewer Host installed":"○  TeamViewer Host not installed")+"\n"+(Boolean.TRUE.equals(host)?"✓  Host service detected":host==null?"○  Host service status unknown":"○  Host service not detected"));
+
+ }
+ private void startAssistant(){
+  if(!State.accessibility(this)||!State.listener(this)||!Settings.canDrawOverlays(this)){
+   new AlertDialog.Builder(this).setTitle("Complete setup first").setMessage("Accessibility, notification access and display over other apps are required. You will enable them manually in Android Settings.").setPositiveButton("Open setup",(d,w)->{setupStep=0;showStep();}).setNegativeButton("Cancel",null).show();return;
+  }
+  if(!State.hostInstalled(this)){toast("Install and configure TeamViewer Host first.");return;}
+  if(!State.prefs(this).getBoolean("consented",false)){
+   new AlertDialog.Builder(this).setTitle("Enable automatic screen sharing?").setMessage("While running, TVSA can confirm recognized TeamViewer screen-sharing requests without asking again. Anyone authorized through your Host configuration may then see your screen. TVSA uses accessibility for this action. You can stop it at any time from this app or its notification.").setPositiveButton("Enable and start",(d,w)->{State.prefs(this).edit().putBoolean("consented",true).apply();runAssistant();}).setNegativeButton("Cancel",null).show();
+  }else runAssistant();
+ }
+ private void runAssistant(){State.prefs(this).edit().putBoolean("enabled",true).apply();LogStore.write(this,"Started by user");State.start(this);updateStatus();}
+ private void stopAssistant(){State.prefs(this).edit().putBoolean("enabled",false).apply();stopService(new Intent(this,MonitorService.class));LogStore.write(this,"Stopped by user");updateStatus();}
+ private boolean granted(int step){switch(step){case 0:return State.accessibility(this);case 1:return State.listener(this);case 2:return Settings.canDrawOverlays(this);case 3:return State.battery(this);case 4:return Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;default:return false;}}
+ private void showStep(){
+  if(isFinishing()||setupStep<0)return;
+  while(setupStep<5&&granted(setupStep))setupStep++;
+  if(setupStep>=STEPS.length){setupStep=-1;new AlertDialog.Builder(this).setTitle("Setup reviewed").setMessage("Manufacturer and Host settings must be checked manually. Tap Start assistant when ready.").setPositiveButton("Done",null).show();updateStatus();return;}
+  final int step=setupStep;
+  new AlertDialog.Builder(this).setTitle((step+1)+" / "+STEPS.length+" · "+STEPS[step]).setMessage(HELP[step])
+   .setPositiveButton("Open settings",(d,w)->openStep(step))
+   .setNeutralButton(step>=5?"I reviewed this":"Skip for now",(d,w)->{setupStep=step+1;showStep();})
+   .setNegativeButton("Close",(d,w)->setupStep=-1).setOnCancelListener(d->setupStep=-1).show();
+ }
+ private void openStep(int step){
+  Intent i;
+  switch(step){
+   case 0:i=new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);break;
+   case 1:i=new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);break;
+   case 2:i=new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()));break;
+   case 3:i=new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName()));break;
+   case 4:if(Build.VERSION.SDK_INT>=33){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS);return;}else{setupStep++;showStep();return;}
+   case 5:i=new Intent(Settings.ACTION_SETTINGS);break;
+   default:i=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+State.HOST));
+  }
+  settingsOpened=true;open(i);
+ }
+ private void open(Intent i){try{startActivity(i);}catch(RuntimeException e){settingsOpened=false;toast("This screen is unavailable. Open Android Settings manually.");}}
+ private void open(Intent i,int request){try{startActivityForResult(i,request);}catch(RuntimeException e){toast("No compatible file picker available.");}}
+ @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==NOTIFICATIONS)showStep();}
+ @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if((r==EXPORT||r==92)&&result==RESULT_OK&&data!=null&&data.getData()!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException();out.write((r==92?Diagnostics.read(this)+"\n\n"+LogStore.read(this):LogStore.read(this)).getBytes(StandardCharsets.UTF_8));toast("Log exported.");}catch(IOException e){toast("Could not export log.");}}}
+ private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 108 108">
+<defs><clipPath id="planet"><circle cx="54" cy="54" r="35"/></clipPath></defs>
+<rect width="108" height="108" rx="24" fill="#fbe1d1"/>
+<g transform="translate(9.72 9.72) scale(.82)">
+<circle cx="54" cy="54" r="35" fill="#ff9000"/>
+<g clip-path="url(#planet)">
+<path fill="#d85b00" d="M15 25Q50 38 94 24V35Q50 46 15 34ZM15 56Q50 71 94 54V65Q52 81 15 67Z"/>
+<path fill="#ffe6a2" d="M15 38Q52 52 94 36V43Q55 59 15 47ZM15 73Q50 86 94 70V78Q52 94 15 82Z"/>
+<ellipse cx="39" cy="62" rx="9" ry="4" transform="rotate(15 39 62)" fill="#ffe6a2"/>
+</g>
+<rect x="52" y="54" width="39" height="33" rx="5" fill="#17191c"/>
+<path fill="#fff4e7" fill-rule="evenodd" d="M59 61H69Q77 61 77 67Q77 70 74 71Q78 73 78 77Q78 82 69 82H59ZM64 65V69H69Q72 69 72 67Q72 65 69 65ZM64 74V78H69Q73 78 73 76Q73 74 69 74Z"/>
+<path fill="#ff9000" d="M79 59H87V67H84V64L79 69L77 67L82 62H79Z"/>
+</g></svg>

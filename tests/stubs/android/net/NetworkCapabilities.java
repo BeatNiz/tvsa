@@ -1,0 +1,2 @@
+package android.net;
+public class NetworkCapabilities { public static final int TRANSPORT_VPN=4,TRANSPORT_WIFI=1,TRANSPORT_CELLULAR=0,TRANSPORT_ETHERNET=3,NET_CAPABILITY_VALIDATED=16; private final int transport; private final boolean valid; public NetworkCapabilities(int t,boolean v){transport=t;valid=v;} public boolean hasTransport(int t){return transport==t;} public boolean hasCapability(int c){return valid&&c==NET_CAPABILITY_VALIDATED;} }

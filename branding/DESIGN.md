@@ -1,0 +1,9 @@
+# B-ATVSS — Jupiter edition
+
+The global app logo and launcher foreground use the exact user-supplied Jupiter/monitor/checkmark PNG, preserved without image edits in drawable-nodpi/app_logo.png and branding/BATVSS-icon.png.
+
+Android composes this transparent image over a navy #071A30 background. The adaptive foreground is centered with proportional 18% insets on every side, leaving room for launcher masks. Android supplies the round, squircle or other device-specific outline; no fixed border is baked into the artwork.
+
+The app header uses the same image. The notification small icon remains monochrome as required by Android. The previous vector design is retained as BATVSS-icon-previous.svg for history only.
+
+JDF Solutions reference: https://www.jdf.solutions/. Warm orange/peach palettes and serif headings retain the JDF-inspired appearance, with Light, Dark and System modes. App-owned text remains English.

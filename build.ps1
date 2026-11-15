@@ -1,0 +1,44 @@
+param([string]$JavaHome, [string]$AndroidSdk, [string]$SigningDirectory = (Join-Path $env:LOCALAPPDATA 'TVSA\Signing'))
+$ErrorActionPreference = 'Stop'
+if (!$JavaHome) { $JavaHome = $env:JAVA_HOME }
+if (!$AndroidSdk) { $AndroidSdk = $env:ANDROID_HOME }
+if (!$AndroidSdk) { $AndroidSdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+if (!$JavaHome -or !(Test-Path -LiteralPath (Join-Path $JavaHome 'bin\javac.exe'))) { throw 'Set -JavaHome to a JDK 17 installation.' }
+$env:JAVA_HOME = $JavaHome
+$env:ANDROID_HOME = $AndroidSdk
+$signer = Join-Path $AndroidSdk 'build-tools\36.0.0\apksigner.bat'
+$aligner = Join-Path $AndroidSdk 'build-tools\36.0.0\zipalign.exe'
+foreach ($name in @('TVSA-release.p12','store-password.txt','legacy-development.keystore','TVSA-development-to-release.lineage')) {
+    if (!(Test-Path -LiteralPath (Join-Path $SigningDirectory $name))) { throw "Missing signing file: $name. Restore the signing backup before building." }
+}
+# Some Android build tools cannot read the Unicode Omega in the source path.
+# Use a fresh ASCII staging directory, keeping the authoritative sources here.
+$stage = Join-Path $env:LOCALAPPDATA ('BATVSSBuild\' + [Guid]::NewGuid().ToString('N'))
+if ($stage -match '[^\x00-\x7F]') { throw 'LOCALAPPDATA must be an ASCII path for Android build tools.' }
+New-Item -ItemType Directory -Force -Path $stage,(Join-Path $stage 'app') | Out-Null
+foreach ($name in @('gradle','gradlew','gradlew.bat','settings.gradle','build.gradle','gradle.properties')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse
+}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app\src') -Destination (Join-Path $stage 'app') -Recurse
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app\build.gradle') -Destination (Join-Path $stage 'app')
+[IO.File]::WriteAllText((Join-Path $stage 'local.properties'), 'sdk.dir=' + $AndroidSdk.Replace('\','/').Replace(':','\:') + "`n")
+Push-Location $stage
+try {
+    & .\gradlew.bat --no-daemon assembleRelease lintRelease
+    if ($LASTEXITCODE -ne 0) { throw "Build or lint failed. Inspect $stage" }
+    $dist = Join-Path $PSScriptRoot 'dist'
+    New-Item -ItemType Directory -Force -Path $dist | Out-Null
+    $aligned = Join-Path $stage 'TVSA-aligned.apk'
+    $signed = Join-Path $stage 'TVSA.apk'
+    & $aligner -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk $aligned
+    if ($LASTEXITCODE -ne 0) { throw 'APK alignment failed.' }
+    & $signer sign --out $signed --v4-signing-enabled false --rotation-min-sdk-version 28 --lineage (Join-Path $SigningDirectory 'TVSA-development-to-release.lineage') --ks (Join-Path $SigningDirectory 'legacy-development.keystore') --ks-key-alias androiddebugkey --ks-pass pass:android --next-signer --ks (Join-Path $SigningDirectory 'TVSA-release.p12') --ks-key-alias tvsa-release --ks-pass ('file:' + (Join-Path $SigningDirectory 'store-password.txt')) $aligned
+    if ($LASTEXITCODE -ne 0) { throw 'APK signing failed.' }
+    & $signer verify --verbose --print-certs $signed
+    if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
+    & $aligner -c -p 4 $signed
+    if ($LASTEXITCODE -ne 0) { throw 'Signed APK alignment verification failed.' }
+    Copy-Item -LiteralPath $signed -Destination (Join-Path $dist 'TVSA.apk') -Force
+} finally { Pop-Location }
+Write-Host "Build workspace: $stage"
+Write-Host 'Created dist/TVSA.apk (signed release; signature and alignment verified).'

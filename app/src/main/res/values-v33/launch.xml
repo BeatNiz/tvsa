@@ -1,0 +1,14 @@
+<resources>
+ <style name="LaunchTheme" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:windowBackground">#071A30</item>
+  <item name="android:statusBarColor">#071A30</item>
+  <item name="android:navigationBarColor">#071A30</item>
+  <item name="android:windowLightStatusBar">false</item>
+  <item name="android:windowLightNavigationBar">false</item>
+  <item name="android:windowSplashScreenBackground">#071A30</item>
+  <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+  <item name="android:windowSplashScreenIconBackgroundColor">#071A30</item>
+  <item name="android:windowActionModeOverlay">true</item>
+  <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+ </style>
+</resources>
