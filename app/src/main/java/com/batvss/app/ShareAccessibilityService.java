@@ -7,16 +7,20 @@ import org.w3c.dom.*;
 import java.util.*;
 
 public class ShareAccessibilityService extends AccessibilityService {
+ private static ShareAccessibilityService instance;
+ private ManualSupport manual;
+ static boolean startManual(boolean findSetting){return instance!=null&&instance.manual!=null&&instance.manual.start(findSetting);}
+ static void stopManual(){if(instance!=null&&instance.manual!=null)instance.manual.stop();}
  private final Handler handler=new Handler(Looper.getMainLooper());
  private long lastHost,lastError;private final PromptRetry retries=new PromptRetry();private boolean pending,reportedStuck;private int observedWindow=-1;
  private final Runnable scanLoop=new Runnable(){public void run(){if(State.enabled(ShareAccessibilityService.this))scan();handler.postDelayed(this,2000);}};
- @Override protected void onServiceConnected(){handler.removeCallbacks(scanLoop);handler.post(scanLoop);LogStore.write(this,"Accessibility assistant connected");if(State.enabled(this)&&State.prefs(this).getBoolean("resume",true)&&!MonitorService.active)State.start(this);}
+ @Override protected void onServiceConnected(){instance=this;if(manual!=null)manual.stop();manual=new ManualSupport(this);handler.removeCallbacks(scanLoop);handler.post(scanLoop);LogStore.write(this,"Accessibility assistant connected");if(State.enabled(this)&&State.prefs(this).getBoolean("resume",true)&&!MonitorService.active)State.start(this);}
  @Override public void onAccessibilityEvent(AccessibilityEvent e){
   if(State.enabled(this)&&e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)UssdProtection.observe(this,e.getPackageName());
   if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && State.HOST.contentEquals(e.getPackageName()==null?"":e.getPackageName()))lastHost=SystemClock.elapsedRealtime();
  }
- @Override public void onInterrupt(){}
- @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
+ @Override public void onInterrupt(){if(manual!=null)manual.stop();}
+ @Override public void onDestroy(){if(manual!=null)manual.stop();if(instance==this)instance=null;handler.removeCallbacksAndMessages(null);super.onDestroy();}
  private Element snapshot(Document d,AccessibilityNodeInfo node,Map<String,AccessibilityNodeInfo> nodes,int depth){
   if(node==null)return null;if(depth>40||nodes.size()>=400){node.recycle();return null;}
   Element el=d.createElement("node");String key=Integer.toString(nodes.size());nodes.put(key,node);el.setAttribute("key",key);
@@ -32,6 +36,8 @@ public class ShareAccessibilityService extends AccessibilityService {
   pending=false;reportedStuck=false;observedWindow=-1;retries.reset();
  }
  private void scan(){
+  CaptureTransition.check(this);
+  if(ManualSupport.active())return;
   long now=SystemClock.elapsedRealtime();
   Map<String,AccessibilityNodeInfo> nodes=new HashMap<>();AccessibilityNodeInfo root=null;
   try{
@@ -56,6 +62,7 @@ public class ShareAccessibilityService extends AccessibilityService {
      if(retries.exhausted()&&!reportedStuck){reportedStuck=true;State.prefs(this).edit().putString("captureState","Confirmation dialog remains visible; review it on the device").apply();LogStore.write(this,"Confirmation retries exhausted; no further clicks on this dialog");}return;
     }
     if(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+     CaptureTransition.accepted(this);
      pending=true;State.prefs(this).edit().putLong("lastAccepted",System.currentTimeMillis()).putString("captureState","Confirmation sent; waiting for dialog to close").apply();
      LogStore.write(this,"Sent confirmation to a recognized TeamViewer screen-sharing dialog");
     }

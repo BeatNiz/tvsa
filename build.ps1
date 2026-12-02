@@ -13,13 +13,20 @@ foreach ($name in @('TVSA-release.p12','store-password.txt','legacy-development.
 }
 # Some Android build tools cannot read the Unicode Omega in the source path.
 # Use a fresh ASCII staging directory, keeping the authoritative sources here.
-$stage = Join-Path $env:LOCALAPPDATA ('BATVSSBuild\' + [Guid]::NewGuid().ToString('N'))
+$physicalStage = Join-Path $PSScriptRoot 'build\release-stage'
+$letter = @('R','S','T','U','V','W','X','Y','Z') | Where-Object { !(Test-Path ($_+':\')) } | Select-Object -First 1
+if (!$letter) { throw 'No free drive letter for an ASCII project alias.' }
+& subst ($letter+':') $PSScriptRoot
+if ($LASTEXITCODE -ne 0) { throw 'Could not map project alias.' }
+try {
+$stage = $letter+':\build\release-stage'
+# Reuse this project's staging directory and Gradle outputs.
 if ($stage -match '[^\x00-\x7F]') { throw 'LOCALAPPDATA must be an ASCII path for Android build tools.' }
 New-Item -ItemType Directory -Force -Path $stage,(Join-Path $stage 'app') | Out-Null
 foreach ($name in @('gradle','gradlew','gradlew.bat','settings.gradle','build.gradle','gradle.properties')) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse -Force
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app\src') -Destination (Join-Path $stage 'app') -Recurse
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app\src') -Destination (Join-Path $stage 'app') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app\build.gradle') -Destination (Join-Path $stage 'app')
 [IO.File]::WriteAllText((Join-Path $stage 'local.properties'), 'sdk.dir=' + $AndroidSdk.Replace('\','/').Replace(':','\:') + "`n")
 Push-Location $stage
@@ -42,3 +49,5 @@ try {
 } finally { Pop-Location }
 Write-Host "Build workspace: $stage"
 Write-Host 'Created dist/TVSA.apk (signed release; signature and alignment verified).'
+
+} finally { & subst ($letter+':') /D }

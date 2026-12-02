@@ -8,7 +8,8 @@ final class Diagnostics {
  static String read(Context c){
   android.content.SharedPreferences p=State.prefs(c);Boolean host=HostNotificationService.hostRunning();
   long bytes=new java.io.File(c.getFilesDir(),"events.log").length()+new java.io.File(c.getFilesDir(),"events.previous.log").length();
-  return "TVSA 0.8.0 • Android "+Build.VERSION.RELEASE+"\n"+Build.MANUFACTURER+" "+Build.MODEL+
+  return "TVSA 0.8.2 • Android "+Build.VERSION.RELEASE+"\n"+Build.MANUFACTURER+" "+Build.MODEL+
+   "\nTransition: "+State.prefs(c).getString("transitionState","Not observed")+"\nManual support: "+(ManualSupport.active()?"Active":"Off")+"\n"+ScreenShareSettings.summary(c)+
    "\nAssistant: "+(State.enabled(c)?"Enabled":"Stopped")+"\nMonitor service: "+(MonitorService.active?"Running":"Not running")+
    "\nHost service signal: "+(host==null?"Unknown":host?"Present":"Missing")+
    "\nAccessibility: "+(State.accessibility(c)?"Enabled":"Missing")+"\nNotification access: "+(State.listener(c)?"Enabled":"Missing")+

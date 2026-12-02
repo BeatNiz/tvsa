@@ -9,6 +9,13 @@ public class HostNotificationService extends NotificationListenerService {
  @Override public void onListenerDisconnected(){instance=null;LogStore.write(this,"Notification listener disconnected");}
  @Override public void onDestroy(){if(instance==this)instance=null;super.onDestroy();}
  // null means unknown, never treat a disconnected listener as a stopped Host.
+ static String sessionSignal(){
+  HostNotificationService s=instance;if(s==null)return "Host session signal unknown";
+  try{StatusBarNotification[] all=s.getActiveNotifications();if(all==null)return "Host session signal unknown";
+   for(StatusBarNotification n:all)if(State.HOST.equals(n.getPackageName())&&"TV_SESSION_NOTIFICATION_CHANNEL".equals(n.getNotification().getChannelId())&&(n.getNotification().flags&Notification.FLAG_GROUP_SUMMARY)==0)return "Host session notification present";
+   return "Host session notification not observed";
+  }catch(RuntimeException e){return "Host session signal unknown";}
+ }
  static boolean connected(){return instance!=null;}
  static Boolean hostRunning(){
   HostNotificationService s=instance;if(s==null)return null;

@@ -1,6 +1,6 @@
 # TVSA
 
-TVSA 0.8.0. Native Android prototype, independent of Automate. All app-owned text is English; Android and TeamViewer settings use the device language. Package: `com.batvss.app`. Android 8+; tested scope is recorded in `VALIDATION.md`.
+TVSA 0.8.2. Native Android prototype, independent of Automate. All app-owned text is English; Android and TeamViewer settings use the device language. Package: `com.batvss.app`. Android 8+; tested scope is recorded in `VALIDATION.md`.
 
 ## First use
 
@@ -10,7 +10,19 @@ TVSA 0.8.0. Native Android prototype, independent of Automate. All app-owned tex
 4. Stop the old Automate flow before enabling TVSA to avoid two assistants acting on the same dialog.
 5. Tap Start assistant and review the disclosure. Stop is available in the app and ongoing notification. Resume after device restart is enabled by default, but only a running assistant is resumed.
 
-TVSA inspects accessibility nodes only to recognize capture prompts. It requires the active package `com.android.systemui`, capture identifiers and a Host/TeamViewer identity (or a recent Host window). It does not record screens or handle TeamViewer credentials. This prototype does not automatically select full-screen versus single-app capture; complete that selection manually if the device requires it.
+Automatic capture assistance requires the active package `com.android.systemui`, capture identifiers and a Host/TeamViewer identity (or a recent Host window). Explicit temporary manual assistance can also inspect supported system dialogs and Settings as described below. TVSA does not record screens or handle TeamViewer credentials. This prototype does not automatically select full-screen versus single-app capture; complete that selection manually if the device requires it.
+
+## Manual support and screen visibility (0.8.1)
+
+Settings > Screen-sharing compatibility reports the Android Developer-option state when readable. The non-SDK setting may be absent or unreadable; this is reported as unknown, never OFF. Developer options must already be enabled by the user. **Find and enable** skips an already-enabled option; otherwise it opens Developer options and searches visible accessibility nodes for its exact title, using the Settings app's localized string resource when available (English fallback). Search is capped at 45 scrolls / 60 seconds and stops when leaving Settings. Only the uniquely identified switch within the matching preference row can receive one action. Unsupported OEM labels/layouts require manual review. No secure-setting write permission, root, ADB dependency or hidden API is used.
+
+This Android 15+ option affects sensitive-content visibility during sharing; it does not grant remote input, disable Play Protect or remove all secure-window restrictions. The UI explains the visibility implications before the user requests it. Existing setting values are not changed at boot or during normal monitoring.
+
+**Remote touch help > Start manual helper** opens a temporary accessibility overlay. Open a supported dialog, press **Read buttons**, and select the exact visible button. Supported packages are Android Settings/System UI, standard Android/Google permission controllers and installers, Play Store, Host and TVSA. The panel is removed for 250 ms before inspecting or acting. Each choice expires after 15 seconds and is bound to a complete bounded accessibility-tree fingerprint, package and window; changes invalidate it. One ACTION_CLICK is sent, never coordinates, repeated clicks or a chain of permission approvals. A successful action return does not prove that Android completed it. Protected/hidden controls may still require a physical tap.
+
+The helper expires after five minutes, stops on lock/screen-off, pause, diagnostic-only mode or USSD protection, and does not resume after process death/reboot. **Move** switches the panel between top and bottom; **Close** ends it. During the session, automatic capture confirmation and Host recovery defer to manual control. Button labels are held temporarily in memory, not persisted or sent to ntfy. Logs contain only action outcomes. No false `isAccessibilityTool` declaration is used to gain sensitive-view access.
+
+References: https://developer.android.com/studio/debug/dev-options and https://developer.android.com/about/versions/15/behavior-changes-all#screen-share-protection and https://developer.android.com/privacy-and-security/risks/tapjacking.
 
 ## Configuration and supervision
 
@@ -107,3 +119,12 @@ References:
 - https://developer.android.com/develop/connectivity/network-ops/reading-network-state
 - https://developer.android.com/reference/android/net/ConnectivityManager.NetworkCallback
 - https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-classic/mobile/android/android-host/
+
+## 0.8.2 — One-time ADB authorization and transition diagnostics
+Install the signed APK, then run `./authorize-adb.ps1 -Serial <explicit-device-serial>` from PowerShell. The script only grants and verifies WRITE_SECURE_SETTINGS for TVSA; it does not reboot, alter other apps, or enable the feature. In TVSA Settings enable **Apply compatibility at assistant startup (ADB)** and start the assistant. With resume enabled, the monitor checks the setting again when it resumes after a normal restart. Force stop, first unlock and OEM startup restrictions still apply. No Shizuku service is needed.
+
+The opt-in feature can expose sensitive content during sharing. It writes only a reported OFF value on Android 15+, reads it back, handles denial and reports unknown settings without creating them. Android 14 is supported by the rest of the assistant but this Android 15 developer setting is not automatically applied there. A readback is not proof that the OEM honors the option. Turning the TVSA switch off does not undo Android's setting. Permission persistence and actual video must be verified per device; uninstalling/reprovisioning may require authorization again.
+
+After a successful confirmation action, automatic Host recovery defers for 90 seconds in the current process. At 45 seconds, TVSA logs the presence/absence/unknown state of Host's session notification once, explicitly without claiming video delivery. A black transition can be reported from Settings and exported with diagnostics. No automatic Host restart, screen capture, or repeated transition repair is performed.
+
+Build staging now stays in `build/release-stage` under the project, accessed through a temporary ASCII drive alias for Android build-tool compatibility. Reused staging is ignored by Git. Signing keys remain in their existing protected directory.

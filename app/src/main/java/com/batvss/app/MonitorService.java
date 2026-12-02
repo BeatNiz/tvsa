@@ -19,6 +19,7 @@ public class MonitorService extends Service {
   nm.createNotificationChannel(new NotificationChannel("monitor","TVSA monitoring",NotificationManager.IMPORTANCE_LOW));
   Notification n=notification("Starting assistant");
   if(Build.VERSION.SDK_INT>=34)startForeground(1,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(1,n);
+  ScreenShareSettings.apply(this);
   active=true;nextLaunch=SystemClock.elapsedRealtime()+5000;startupUntil=SystemClock.elapsedRealtime()+60000;
   network=new NetworkWatch(this);network.start();
   worker.schedule(this::runTick,0,TimeUnit.SECONDS);
@@ -30,7 +31,7 @@ public class MonitorService extends Service {
   return new Notification.Builder(this,"monitor").setSmallIcon(R.drawable.ic_status).setContentTitle("TVSA is running").setContentText(text).setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
  }
  @Override public int onStartCommand(Intent i,int flags,int id){
-  if(i!=null&&"STOP".equals(i.getAction())){State.prefs(this).edit().putBoolean("enabled",false).apply();LogStore.write(this,"Stopped by user");}
+  if(i!=null&&"STOP".equals(i.getAction())){State.prefs(this).edit().putBoolean("enabled",false).apply();ShareAccessibilityService.stopManual();LogStore.write(this,"Stopped by user");}
   if(!State.enabled(this)){stopSelf();return START_NOT_STICKY;}return START_STICKY;
  }
  private void report(String s){
@@ -60,8 +61,10 @@ public class MonitorService extends Service {
     absentSamples=0;report("Host state uncertain; waiting before recovery");
     if(!HostNotificationService.connected()&&State.listener(this)&&now>=nextRebind){nextRebind=now+300000;android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,HostNotificationService.class));LogStore.write(this,"Requested notification listener reconnection");}
    }
-   else if(host){report(UssdProtection.active(this)?"USSD protection: automatic actions deferred; Host is running":"Host service detected; watching sharing requests");launchFailures=0;absentSamples=0;nextLaunch=now+30000;}
+   else if(host){report(UssdProtection.active(this)?"USSD protection: automatic actions deferred; Host is running":ManualSupport.active()?"Manual support: automatic actions deferred; Host is running":"Host service detected; watching sharing requests");launchFailures=0;absentSamples=0;nextLaunch=now+30000;}
    else if(UssdProtection.active(this)){absentSamples=0;report("USSD protection: Host recovery deferred");}
+   else if(ManualSupport.active()){absentSamples=0;report("Manual support: Host recovery deferred");}
+   else if(CaptureTransition.protectedNow()){absentSamples=0;report("Sharing transition: Host recovery deferred");}
    else if(!network.ready()){absentSamples=0;report("Waiting for stable internet before Host recovery");}
    else if(++absentSamples<2)report("Verifying missing Host service signal");
    else if(State.prefs(this).getBoolean("diagnosticOnly",false))report("Diagnostic only: Host service missing; no recovery attempted");
@@ -72,7 +75,7 @@ public class MonitorService extends Service {
    else{
     report("Host service notification is missing");
     // Recheck immediately before launch: Host may have started since the tick began.
-    if(now>=nextLaunch&&!UssdProtection.active(this)&&network.ready()&&Boolean.FALSE.equals(HostNotificationService.hostRunning())){
+    if(now>=nextLaunch&&!CaptureTransition.protectedNow()&&!UssdProtection.active(this)&&!ManualSupport.active()&&network.ready()&&Boolean.FALSE.equals(HostNotificationService.hostRunning())){
      nextLaunch=now+backoff(launchFailures);launchFailures=Math.min(launchFailures+1,5);
      {
       Intent launch=getPackageManager().getLaunchIntentForPackage(State.HOST);

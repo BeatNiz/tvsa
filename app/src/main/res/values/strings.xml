@@ -1,6 +1,6 @@
 <resources>
  <string name="app_name">TVSA</string>
- <string name="accessibility_description">When you enable Start, TVSA inspects screen-sharing permission dialogs and clicks the confirmation button only for recognized Host or TeamViewer requests. It also checks the foreground app identity to pause automatic actions during recognized phone or possible USSD screens. It does not record or upload screen contents. You can stop automation in TVSA or its persistent notification.</string>
+ <string name="accessibility_description">When you enable Start, TVSA automatically confirms recognized Host or TeamViewer screen-sharing requests. It checks foreground app identity to pause automatic actions during phone or possible USSD screens. Optional manual support shows visible buttons from supported system and Host screens and sends only the action you select. The optional Developer-setting search locates and enables Disable screen share protections only when you explicitly request it. Manual support expires after five minutes and stops on lock or pause. Screen contents and button labels are not recorded or uploaded. Stop automation in TVSA or its persistent notification.</string>
  <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
    <item name="android:fontFamily">sans</item>
    <item name="android:colorAccent">#C26219</item>
