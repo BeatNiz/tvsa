@@ -190,8 +190,12 @@ public class MainActivity extends Activity {
   button("Check ADB compatibility",()->new AlertDialog.Builder(this).setTitle("ADB compatibility").setMessage(ScreenShareSettings.apply(this)+"\n\n"+ScreenShareSettings.summary(this)).setPositiveButton("Close",null).show());
   button("Screen-sharing compatibility",this::screenSharingCompatibility);
   text("Review the optional Developer setting for sensitive-content visibility. It does not grant remote control or remove every protected screen.",13,muted);
-  button("Manual button helper",this::remoteTouchHelp);
-  text("A temporary panel sends one accessibility action to the button you choose. It closes after five minutes, on lock or when TVSA is paused. Android can still require a physical tap.",13,muted);
+  button("Manual support · Copy / Paste",this::remoteTouchHelp);
+  Switch shortcuts=new Switch(this);shortcuts.setText("Keyboard Copy / Paste (no floating panel)");shortcuts.setChecked(State.prefs(this).getBoolean("keyboardShortcuts",false));page.addView(shortcuts);
+  shortcuts.setOnCheckedChangeListener((b,on)->{State.prefs(this).edit().putBoolean("keyboardShortcuts",on).apply();ShareAccessibilityService.refreshShortcuts();});
+  button("Choose Copy / Paste keys",this::chooseShortcutKeys);
+  text("Default: F8 = Copy, F9 = Paste. Requires TVSA running and TeamViewer forwarding real key events. Select text before Copy. No TVSA popups are shown. Android or the target app may still show clipboard UI. Other key-filtering accessibility services can prevent delivery. Shortcuts pause during manual support, USSD protection, Diagnostic only and screen lock.",13,muted);
+  text("A temporary panel offers Copy / Paste for the focused text field and actions for supported dialog buttons. It closes after five minutes, on lock or when TVSA is paused. Android can still require a physical tap.",13,muted);
   heading("USSD protection");
   Switch ussd=new Switch(this);ussd.setText("Automatic phone / USSD protection");ussd.setChecked(State.prefs(this).getBoolean("ussdAuto",true));page.addView(ussd);
   ussd.setOnCheckedChangeListener((b,on)->{State.prefs(this).edit().putBoolean("ussdAuto",on).apply();LogStore.write(this,on?"Automatic USSD protection enabled":"Automatic USSD protection disabled");updateStatus();});
@@ -220,13 +224,14 @@ public class MainActivity extends Activity {
    RemoteConfig.setTopic(this,s);toast("Topic saved; the local selector is active until a valid update arrives.");});
   button("Use local selector",()->{RemoteConfig.useLocal(this);remote.setChecked(false);toast("Remote configuration disabled; local selector selected.");});
   text("Read-only HTTPS polling, about once a minute while awake. No screen contents or logs are sent. The topic is a shared configuration channel: anyone able to publish to it can change the selector. Remote selectors still require a recognized TeamViewer capture dialog.",13,muted);
+  button("Keyboard & display test",()->startActivity(new Intent(this,KeyboardTestActivity.class)));
   heading("Diagnostics");diagnosticsText=text(Diagnostics.read(this),13,muted);diagnosticsText.setTextIsSelectable(true);panel(diagnosticsText,false);diagnosticsText.setLineSpacing(dp(3),1);
   button("View event log",()->new AlertDialog.Builder(this).setTitle("Event log (max 256 KiB)").setMessage(LogStore.read(this)).setPositiveButton("Close",null).show());
   button("Export diagnostics",()->open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"TVSA-diagnostics.txt"),92));
 
   button("Export event log",()->open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"TVSA-events.txt"),EXPORT));
   button("Clear event log",()->new AlertDialog.Builder(this).setTitle("Clear event log?").setMessage("Stored events will be removed. Monitoring will continue.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{LogStore.clear(this);toast("Event log cleared.");}).show());
-  text("TVSA 0.8.2 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
+  text("TVSA 0.8.4 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
  }
  private void screenSharingCompatibility(){
   new AlertDialog.Builder(this).setTitle("Screen-sharing compatibility")
@@ -245,9 +250,19 @@ public class MainActivity extends Activity {
   if(!ShareAccessibilityService.startManual(findSetting)){toast("Manual support is unavailable. Check accessibility, Diagnostic only and USSD protection.");return false;}
   return true;
  }
+ private void chooseShortcutKeys(){
+  String[] keys=new String[12];for(int i=0;i<12;i++)keys[i]="F"+(i+1);
+  new AlertDialog.Builder(this).setTitle("Copy key").setSingleChoiceItems(keys,State.prefs(this).getInt("copyKey",138)-131,(d,which)->{
+   d.dismiss();final int copy=131+which;
+   new AlertDialog.Builder(this).setTitle("Paste key (different from Copy)").setSingleChoiceItems(keys,State.prefs(this).getInt("pasteKey",139)-131,(p,index)->{
+    int paste=131+index;if(!ShortcutKeys.valid(copy,paste)){toast("Choose different keys for Copy and Paste.");return;}
+    State.prefs(this).edit().putInt("copyKey",copy).putInt("pasteKey",paste).apply();ShareAccessibilityService.refreshShortcuts();p.dismiss();
+   }).setNegativeButton("Cancel",null).show();
+  }).setNegativeButton("Cancel",null).show();
+ }
  private void remoteTouchHelp(){
   new AlertDialog.Builder(this).setTitle("Remote touch help")
-   .setMessage("If physical taps work but remote taps do not, review TeamViewer Host's control permissions and manufacturer support. Content visibility and input control are separate.\n\nStart the manual helper, open the dialog and tap Read buttons. Choose the exact button you want to activate. TVSA removes its panel before sending one accessibility action, then asks you to verify the result.\n\nSupported controls: visible buttons in Android Settings, System UI, standard permission installers, Play Store, TeamViewer Host and TVSA. Hidden or protected controls may still require a physical tap. TVSA does not disable Play Protect.\n\nThe session expires after five minutes. Automatic confirmation and Host recovery pause while it is open; the current remote session continues. Button labels stay in memory and are not logged or uploaded.")
+   .setMessage("If physical taps work but remote taps do not, review TeamViewer Host's control permissions and manufacturer support. Content visibility and input control are separate.\n\nStart the manual helper. For text, focus an editable field, select text for Copy, then tap Copy or Paste. Text actions work only where the app exposes them; password fields are excluded. TVSA never reads the clipboard or logs text.\n\nFor dialogs, open the dialog and tap Read buttons. Choose the exact button you want to activate. TVSA removes its panel before sending one accessibility action, then asks you to verify the result.\n\nSupported controls: visible buttons in Android Settings, System UI, standard permission installers, Play Store, TeamViewer Host and TVSA. Hidden or protected controls may still require a physical tap. TVSA does not disable Play Protect.\n\nThe session expires after five minutes. Automatic confirmation and Host recovery pause while it is open; the current remote session continues. Button labels stay in memory and are not logged or uploaded.")
    .setPositiveButton("Start manual helper",(d,w)->beginManual(false))
    .setNeutralButton("Visibility settings",(d,w)->screenSharingCompatibility())
    .setNegativeButton("Close",null).show();
@@ -269,7 +284,7 @@ public class MainActivity extends Activity {
    statusTitle.setText("USSD protection active");stateText.setText("Host recovery and automatic sharing confirmation are paused. Existing sessions continue. "+UssdProtection.summary(this));
   }
   if(enabled&&ManualSupport.active()){
-   statusTitle.setText("Manual support active");stateText.setText("Choose a button in the floating panel. Automatic confirmation and Host recovery are temporarily paused.");
+   statusTitle.setText("Manual support active");stateText.setText("Use Copy / Paste or choose a dialog button in the floating panel. Automatic confirmation and Host recovery are temporarily paused.");
   }
   long time=State.prefs(this).getLong("lastAccepted",0);lastEvent.setText(time>0?"Last confirmation · "+DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(time)):"No confirmation sent yet");
   String action=enabled?"Pause assistant":"Start assistant";

@@ -175,3 +175,42 @@ Installed signed 0.8.0/code21 on SM-A165M without clearing settings. Manual 2-mi
 ## 0.8.2 — 2026-12-01
 Existing JVM suites and 48 compatibility-policy combinations plus transition timing boundaries passed. Samsung reboot validation was deferred by the user; ADB showed a TB336FU tablet and Fire TV, neither was modified. The Congo device is not locally attached; black-transition cause and mitigation efficacy remain unverified. ADB authorization script is prepared but has not been executed against a device. A targeted lint suppression documents the intentionally ADB-granted development permission. No claim of verified permission persistence or restored remote video.
 Release build/lint, alignment and v2/v3 signing passed. Final dist/TVSA.apk SHA256: F69F9F34E71012B2FCDEA9EBB7781E30DC943797B1F15AE0E9B312D90DD07166. PowerShell provisioning syntax validated. Previous APK's destination is absent, so delivery stays in project dist. Staging deletion was blocked by automatic review; reusable intermediates remain under ignored build/release-stage. No chat outputs copy was made.
+
+## Samsung keyboard/display diagnostic build (2026-12-01)
+- Added a foreground-only native keyboard/display test, reachable from Settings. It records only key categories (C/V/CTRL/META/OTHER), modifier flags, and input-route/action metadata; never typed text or clipboard contents. Screen history is bounded to 24 entries; Android logcat receives metadata only while this activity is resumed. No global accessibility key filter is enabled.
+- Signed diagnostic rebuild of 0.8.2 installed successfully on Samsung SM-A165M, Android 16 (RF8YA044AZB). TVSA was absent before installation. Host 15.83.295 and Universal Add-on 15.78.157 were present.
+- Release build, lint, signature/alignment verification and all JVM test suites passed. This rebuild supersedes the previously recorded APK hash; not a new numbered production release.
+- Initial state: TVSA paused, no active MediaProjection, Android screen-share protection override already On. TVSA accessibility/notification/battery permissions not yet granted. No protection setting changed.
+- Remote CTRL/CMD and live-image tests await operator input. No conclusion about TeamViewer modifier handling, black-screen recovery, or reboot persistence yet.
+
+## Samsung comparison result (2026-12-02)
+- Operator confirmed via TeamViewer: display panel changes to orange; Ctrl+C inserts literal c and Ctrl+V inserts literal v. TVSA assistant remained paused.
+- Android reported an active full-display MediaProjection owned by com.teamviewer.host.market. This plus the observed panel update establishes working video for this test, not absence of intermittent black-screen failures.
+- Before ADB baseline, diagnostic log contained only `Display panel changed`; no Activity key events or wrapped IME commitText/sendKeyEvent were observed for the reported remote shortcuts. Exact TeamViewer insertion route remains unknown (not proof of any particular accessibility API).
+- With the same native EditText focused and selected, ADB `input keycombination -t 100 KEYCODE_CTRL_LEFT KEYCODE_C` produced C DOWN with ctrl=true and `Edit action: Copy handled=true`. Equivalent Ctrl+V produced V DOWN with ctrl=true and `Edit action: Paste handled=true`. Field length remained 11, no text/clipboard content recorded.
+- Conclusion scoped to this device/field: Android handles complete CTRL chords; failure occurs on the tested TeamViewer input path with TVSA automation paused. No evidence here that CTRL needs remapping inside Android. CMD/macOS and other devices remain untested.
+
+## TVSA 0.8.3 - explicit Copy/Paste (2026-12-02)
+- Added Copy and Paste to temporary manual support. Uses findFocus(FOCUS_INPUT), requires a visible/enabled/focused editable non-password field advertising the requested action; Copy also requires a nonempty selection. Revalidates node identity, focus and unchanged selection after removing the overlay before sending one action. No ClipboardManager reads, ACTION_SET_TEXT fallback, character interception or content logging.
+- Fixed Samsung accessibility-overlay creation: a display-specific accessibility window context on API 31+ supplies a valid token. Earlier cached service WindowManager failed with null token. UIAutomator dump also interrupts accessibility helpers on this device, so subsequent live-helper checks used screenshots instead.
+- Build/lint, v2/v3 signing and zip alignment passed. Existing JVM suites passed. Installed signed 0.8.3 (24) on Samsung SM-A165M / Android 16.
+- Enabled TVSA accessibility, notification listener, overlay, notifications and battery exemption via explicit-device ADB. Stopped Automate to isolate the assistant; TeamViewer add-on retained. TVSA assistant is running. ADB screen-compatibility opt-in remains off; existing system protection override was not changed.
+- Live-device checks: Copy with no focused editable selection rejected; selected native test sample copied successfully (Edit action: Copy handled=true), deleted with DEL, then restored through the panel's Paste action (Edit action: Paste handled=true). Visually verified exact test sample restored. No helper actions logged content.
+- TeamViewer Host MediaProjection was active during testing. Operator verification of clicking the new helper remotely is pending. No claim of universal editor support, restored CTRL/CMD chords, reboot validation, or black-screen repair.
+- Final dist/TVSA.apk SHA-256: 9E0E16F6E2181521CACB4FF0278D5F7D7ED3B2560714447E13A66D953D55C801
+
+## TVSA 0.8.4 - experimental no-panel shortcuts (2026-12-02)
+- Added opt-in accessibility key filtering, default off. F8/F9 Copy/Paste defaults, distinct F1-F12 configurable. An enabled competing accessibility key-filter service prevents requesting the filter. This is a capability/request check, not proof of remote delivery.
+- Handles configured unmodified key DOWN once per device/key press, consumes matching UP and repeats. Other keys pass through. Paused assistant, lock/screen-off, Diagnostic only, USSD protection and active manual helper disable action execution. No TVSA overlay/toast/notification is generated by shortcuts; last action status/time is available in Diagnostics without text or clipboard data.
+- Reuses non-password focused editable/action-advertisement checks and refreshes/rechecks focused node before the action. Keyboard diagnostic identifies F1-F12; fixed test-screen system-bar insets.
+- All JVM tests passed, including press/repeat/release/device isolation and 196 key assignment combinations. Signed release build/lint/alignment/signature passed; installed 0.8.4 (25) on Samsung SM-A165M and opted in for the test. Android reports TVSA requestFilterKeyEvents=true and TeamViewer add-on false.
+- ADB F8/F9 reached the Activity but did not trigger global accessibility Copy/Paste. This baseline does NOT validate global shortcut execution or TeamViewer delivery. Operator asked to press F8/F9 through TeamViewer; result pending. Keep feature labeled experimental until verified on the actual input path.
+- No reboot or black-screen recovery claim. No PC bridge implemented.
+- Current dist/TVSA.apk SHA-256: D2AAD269B9D13BFC29803A0BA457C78C16264B4ACE376A6903F6749B12CBAC0E
+
+### TeamViewer F8/F9 result (2026-12-02)
+- Operator confirmed F8/F9 do not work through TeamViewer. After the ADB baseline, the test log showed a display-panel click but no additional F8/F9 Activity events or Copy/Paste callbacks corresponding to the remote attempt. TVSA key filtering was requested; TeamViewer add-on key filtering was not. This does not locate the failure within the closed TeamViewer client/Host/add-on path.
+- Disabled the experimental keyboard shortcut setting on the Samsung after the failed test. The direct Android accessibility-filter approach is not validated for this TeamViewer transport. Existing manual panel Copy/Paste still works, but is unsuitable for the operator's clean-screenshot workflow.
+- A desktop companion and separate authenticated command channel would be a distinct implementation; not delivered or tested.
+
+Release rebuild 2026-12-02: assembleRelease/lintRelease, zip alignment and v2/v3 signatures verified. dist/TVSA.apk SHA-256: D2AAD269B9D13BFC29803A0BA457C78C16264B4ACE376A6903F6749B12CBAC0E. JVM suites passed earlier against the same implementation; only documentation changed afterward.

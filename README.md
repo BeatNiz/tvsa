@@ -1,6 +1,6 @@
 # TVSA
 
-TVSA 0.8.2. Native Android prototype, independent of Automate. All app-owned text is English; Android and TeamViewer settings use the device language. Package: `com.batvss.app`. Android 8+; tested scope is recorded in `VALIDATION.md`.
+TVSA 0.8.4. Native Android prototype, independent of Automate. All app-owned text is English; Android and TeamViewer settings use the device language. Package: `com.batvss.app`. Android 8+; tested scope is recorded in `VALIDATION.md`.
 
 ## First use
 
@@ -128,3 +128,15 @@ The opt-in feature can expose sensitive content during sharing. It writes only a
 After a successful confirmation action, automatic Host recovery defers for 90 seconds in the current process. At 45 seconds, TVSA logs the presence/absence/unknown state of Host's session notification once, explicitly without claiming video delivery. A black transition can be reported from Settings and exported with diagnostics. No automatic Host restart, screen capture, or repeated transition repair is performed.
 
 Build staging now stays in `build/release-stage` under the project, accessed through a temporary ASCII drive alias for Android build-tool compatibility. Reused staging is ignored by Git. Signing keys remain in their existing protected directory.
+
+
+## Explicit Copy / Paste (0.8.3)
+With the assistant running, open Settings > Manual support > Start manual helper. Focus a non-password editable field; select text before Copy. Each floating button sends one advertised accessibility action. Focus and selection are checked again after hiding the panel. TVSA does not read the clipboard, log field contents, replace text with ACTION_SET_TEXT, or simulate CTRL. Existing five-minute expiry, lock, USSD and diagnostic-mode guards apply. Automatic confirmation and Host recovery pause while the helper is open. Unsupported fields require the original app menu. Original TeamViewer CTRL/CMD shortcuts remain unchanged.
+
+Settings > Keyboard & display test provides a foreground-only test field and bounded metadata history. No typed or clipboard text is logged. Use test text only.
+
+
+## No-panel keyboard shortcuts (0.8.4)
+Enable Keyboard Copy / Paste in Settings (off by default). Defaults are F8=Copy, F9=Paste; choose distinct F1-F12 keys in Choose Copy / Paste keys. Requires the assistant running, unlocked/awake device, no USSD or diagnostic-only mode and no manual panel. Only the configured unmodified keys are handled, once per press. No overlay, toast, notification, clipboard-content read or text logging is used. Native Android/target-app clipboard UI is outside TVSA control. Other keys are passed through. Another enabled accessibility key filter prevents requesting this feature; remote key delivery still requires testing. Diagnostics shows the last action status/time. TeamViewer must transmit real key events; this feature cannot reconstruct discarded keys.
+
+Validation note: F8/F9 did not work through the tested Samsung/TeamViewer session. This experimental option remains off by default and was disabled on the test phone. The floating Copy/Paste helper was verified separately. Do not treat this release as a fix for TeamViewer keyboard transport or black-screen transmission.

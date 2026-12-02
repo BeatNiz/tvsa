@@ -23,7 +23,9 @@ final class ManualSupport {
  private final ShareAccessibilityService service;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final WindowManager windows;
+ private final android.content.Context overlayContext;
  private LinearLayout panel;
+ private AccessibilityNodeInfo pendingEdit;
  private boolean bottom,searching,enteredSettings,settingSent;
  private int scrolls,generation,unchangedPages;
  private String lastSearchFingerprint="";
@@ -31,7 +33,13 @@ final class ManualSupport {
  private final Set<String> settingTitles=new HashSet<>();
  private static volatile long activeSince=-1;
  static boolean active(){return ManualActionPolicy.live(activeSince,SystemClock.elapsedRealtime(),ManualActionPolicy.SESSION_MS);}
- ManualSupport(ShareAccessibilityService service){this.service=service;windows=service.getSystemService(WindowManager.class);}
+ ManualSupport(ShareAccessibilityService service){
+  this.service=service;
+  overlayContext=android.os.Build.VERSION.SDK_INT>=31
+   ?service.createWindowContext(service.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,null)
+   :service;
+  windows=(WindowManager)overlayContext.getSystemService(android.content.Context.WINDOW_SERVICE);
+ }
  private boolean allowed(){
   return State.enabled(service)&&!State.prefs(service).getBoolean("diagnosticOnly",false)
    &&!UssdProtection.active(service)&&service.getSystemService(PowerManager.class).isInteractive()
@@ -46,13 +54,13 @@ final class ManualSupport {
   try{Resources r=service.getPackageManager().getResourcesForApplication("com.android.settings");
    int id=r.getIdentifier(ScreenShareSettings.KEY,"string","com.android.settings");if(id!=0)settingTitles.add(normalize(r.getString(id)));
   }catch(Exception ignored){}
-  show(findSetting?"Finding the screen-share setting…":"Open a dialog, then tap Read buttons.",Collections.emptyList());
+  show(findSetting?"Finding the screen-share setting…":"Focus a text field for Copy / Paste, or open a dialog and Read buttons.",Collections.emptyList());
   if(!active())return false;
   LogStore.write(service,findSetting?"User started screen-share setting search":"User started temporary manual button helper");
   handler.postDelayed(tick,1000);return true;
  }
  void stop(){
-  generation++;handler.removeCallbacksAndMessages(null);hide();started=-1;activeSince=-1;searching=false;
+  generation++;handler.removeCallbacksAndMessages(null);clearPendingEdit();hide();started=-1;activeSince=-1;searching=false;
  }
  private final Runnable tick=new Runnable(){public void run(){
   if(!ManualActionPolicy.live(started,SystemClock.elapsedRealtime(),ManualActionPolicy.SESSION_MS)||!allowed()){stop();return;}
@@ -64,17 +72,23 @@ final class ManualSupport {
  private void hide(){if(panel!=null){try{windows.removeViewImmediate(panel);}catch(RuntimeException ignored){}panel=null;}}
  private void show(String message,List<Target> targets){
   hide();if(!active())return;
-  panel=new LinearLayout(service);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+  panel=new LinearLayout(overlayContext);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
   GradientDrawable background=new GradientDrawable();background.setColor(Color.rgb(24,39,52));background.setCornerRadius(dp(18));background.setStroke(dp(1),Color.rgb(105,163,184));panel.setBackground(background);
-  TextView title=new TextView(service);title.setText("TVSA · Manual support");title.setTextColor(Color.rgb(255,203,154));title.setTextSize(15);panel.addView(title);
-  TextView status=new TextView(service);status.setText(message);status.setTextColor(Color.WHITE);status.setTextSize(12);status.setPadding(0,dp(6),0,dp(6));panel.addView(status);
+  TextView title=new TextView(overlayContext);title.setText("TVSA · Manual support");title.setTextColor(Color.rgb(255,203,154));title.setTextSize(15);panel.addView(title);
+  TextView status=new TextView(overlayContext);status.setText(message);status.setTextColor(Color.WHITE);status.setTextSize(12);status.setPadding(0,dp(6),0,dp(6));panel.addView(status);
   if(!targets.isEmpty()){
-   LinearLayout choices=new LinearLayout(service);choices.setOrientation(LinearLayout.VERTICAL);
+   LinearLayout choices=new LinearLayout(overlayContext);choices.setOrientation(LinearLayout.VERTICAL);
    for(Target target:targets)addButton(choices,target.label,()->perform(target));
-   ScrollView scroll=new ScrollView(service);scroll.addView(choices);
+   ScrollView scroll=new ScrollView(overlayContext);scroll.addView(choices);
    panel.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(200),targets.size()*dp(52))));
   }
-  LinearLayout actions=new LinearLayout(service);
+  if(!searching){
+   LinearLayout editActions=new LinearLayout(overlayContext);
+   addButton(editActions,"Copy",()->edit(AccessibilityNodeInfo.ACTION_COPY));
+   addButton(editActions,"Paste",()->edit(AccessibilityNodeInfo.ACTION_PASTE));
+   panel.addView(editActions);
+  }
+  LinearLayout actions=new LinearLayout(overlayContext);
   if(!searching)addButton(actions,"Read buttons",this::readButtons);
   addButton(actions,"Move",()->{bottom=!bottom;show(message,targets);});
   addButton(actions,"Close",this::stop);panel.addView(actions);
@@ -85,7 +99,7 @@ final class ManualSupport {
   try{windows.addView(panel,lp);}catch(RuntimeException e){stop();toast("Android did not allow the manual helper window.");}
  }
  private void addButton(LinearLayout row,String title,Runnable action){
-  Button button=new Button(service);button.setText(title);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(dp(48));
+  Button button=new Button(overlayContext);button.setText(title);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(dp(48));
   if(row.getOrientation()==LinearLayout.HORIZONTAL)row.addView(button,new LinearLayout.LayoutParams(0,-2,1));else row.addView(button,new LinearLayout.LayoutParams(-1,dp(52)));
   button.setOnClickListener(v->action.run());
  }
@@ -95,6 +109,39 @@ final class ManualSupport {
    if(!allowed()){stop();return;}
    action.run();
   },250);
+ }
+ private void clearPendingEdit(){if(pendingEdit!=null){pendingEdit.recycle();pendingEdit=null;}}
+ static boolean editable(AccessibilityNodeInfo node,int action){
+  if(node==null||!node.isFocused()||!node.isEditable()||!node.isEnabled()||!node.isVisibleToUser()||node.isPassword())return false;
+  boolean advertised=false;
+  for(AccessibilityNodeInfo.AccessibilityAction item:node.getActionList())if(item.getId()==action)advertised=true;
+  return advertised&&(action!=AccessibilityNodeInfo.ACTION_COPY
+   ||(node.getTextSelectionStart()>=0&&node.getTextSelectionEnd()>node.getTextSelectionStart()));
+ }
+ private void edit(int action){
+  if(!active()||!allowed()){stop();return;}
+  clearPendingEdit();
+  try{pendingEdit=service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}catch(RuntimeException ignored){}
+  if(!editable(pendingEdit,action)){
+   clearPendingEdit();show(action==AccessibilityNodeInfo.ACTION_COPY
+    ?"Select text in an editable field first. Password and unsupported fields are excluded."
+    :"Focus an editable field first. Password and unsupported fields are excluded.",Collections.emptyList());return;
+  }
+  final int selectionStart=pendingEdit.getTextSelectionStart(),selectionEnd=pendingEdit.getTextSelectionEnd();
+  afterHide(()->{
+   AccessibilityNodeInfo current=null;String result="Focus or selection changed. Select the field and try again.";
+   try{
+    current=service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+    if(pendingEdit!=null&&pendingEdit.refresh()&&current!=null&&pendingEdit.equals(current)
+      &&editable(current,action)&&current.getTextSelectionStart()==selectionStart&&current.getTextSelectionEnd()==selectionEnd){
+     boolean sent=current.performAction(action);
+     result=sent?"Action accepted. Check the field to confirm the result.":"This app rejected the action. Use its text-selection menu.";
+     LogStore.write(service,"Manual helper: "+(action==AccessibilityNodeInfo.ACTION_COPY?"copy":"paste")+(sent?" accepted; result unverified":" rejected"));
+    }
+   }catch(RuntimeException e){result="Text action unavailable. Use the app's text-selection menu.";}
+   finally{if(current!=null)current.recycle();clearPendingEdit();}
+   show(result,Collections.emptyList());
+  });
  }
  private void readButtons(){afterHide(()->{
   try(Snapshot snapshot=new Snapshot(service.getRootInActiveWindow())){
