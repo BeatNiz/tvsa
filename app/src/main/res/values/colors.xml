@@ -1,0 +1,37 @@
+<resources>
+    <color name="paper">#ffffff</color>
+    <color name="fog">#fafafb</color>
+    <color name="mist">#f2f2f3</color>
+    <color name="hairline">#ececec</color>
+    <color name="input_border">#d5d6d9</color>
+    <color name="ink">#17191c</color>
+    <color name="text_2">#4a4e57</color>
+    <color name="muted">#666973</color>
+    <color name="dim">#b3b6bd</color>
+    <color name="navy">#2c4a73</color>
+    <color name="navy_tint">#e7effa</color>
+    <color name="peach">#fbe1d1</color>
+    <color name="peach_soft">#fdeee3</color>
+    <color name="sienna">#5d2a1a</color>
+    <color name="pine">#2f5e3a</color>
+    <color name="pine_tint">#ddedd9</color>
+    <color name="coral">#a2452f</color>
+    <color name="amber_text">#5a3b0d</color>
+    <color name="amber_fill">#fdf3e1</color>
+    <color name="amber_border">#f3dfb3</color>
+    <color name="jupiter_orange">#ff9000</color>
+    <color name="log_background">#0e1013</color>
+    <color name="log_text">#d9dce2</color>
+    <color name="log_time">#7f8590</color>
+    <color name="log_error">#ff8f85</color>
+    <color name="log_warning">#f2c66d</color>
+    <color name="log_ok">#8fd49a</color>
+    <color name="primary_dark">#fbe1d1</color>
+    <color name="launcher_paper">#ffffff</color>
+    <color name="primary">@color/ink</color>
+    <color name="on_primary">@color/paper</color>
+    <color name="background">@color/fog</color>
+    <color name="surface">@color/paper</color>
+    <color name="outline">@color/hairline</color>
+    <color name="error">@color/coral</color>
+</resources>

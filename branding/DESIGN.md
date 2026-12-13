@@ -1,4 +1,10 @@
-# B-ATVSS — Jupiter edition
+# TVSA
+
+Follow the [official JDF guide](https://gitlab.com/Jupiterdataflow/jdf-solutions/-/blob/main/DESIGN.md) and its Android section for all new UI. The default is JDF light. The original artwork and screenshots below document the earlier themes.
+
+## Historical theme reference
+
+### B-ATVSS — Jupiter edition
 
 The global app logo and launcher foreground use the exact user-supplied Jupiter/monitor/checkmark PNG, preserved without image edits in drawable-nodpi/app_logo.png and branding/BATVSS-icon.png.
 

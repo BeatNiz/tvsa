@@ -22,14 +22,36 @@ public class KeyboardTestActivity extends Activity {
   results.setText(String.join("\n",events));
   android.util.Log.i("TVSAKeyboardTest",message);
  }
+ @Override protected void attachBaseContext(android.content.Context base){
+  super.attachBaseContext(JdfUi.configured(base));
+ }
+ private void displayCheck(Button button,boolean alternate,JdfUi ui){
+  if(ui==null){
+   button.setText(alternate?"Display check: ORANGE":"Display check: BLUE");
+   button.setBackgroundColor(alternate?0xffa84b10:0xff3168a8);button.setTextColor(0xffffffff);
+   return;
+  }
+  int fill=alternate?R.color.peach:R.color.navy_tint;
+  int text=alternate?R.color.sienna:R.color.navy;
+  button.setText(alternate?"Display check: Peach":"Display check: Blue");
+  button.setBackground(new android.graphics.drawable.InsetDrawable(ui.ripple(fill,0,text),0,ui.dp(4),0,ui.dp(4)));
+  button.setTextColor(getColor(text));
+ }
  @Override public void onCreate(Bundle state){
+  JdfUi ui=JdfUi.mode(this)>=JdfUi.LIGHT?new JdfUi(this):null;
+  if(ui!=null)setTheme(R.style.JdfTheme);
   super.onCreate(state);
   LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
-  int pad=(int)(20*getResources().getDisplayMetrics().density);page.setPadding(pad,pad,pad,pad);
+  int pad=(int)(20*getResources().getDisplayMetrics().density);if(ui!=null)pad=ui.dp(16);page.setPadding(pad,pad,pad,pad);
   ScrollView scroll=new ScrollView(this);scroll.addView(page);setContentView(scroll);
   scroll.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
   TextView title=new TextView(this);title.setText("Keyboard & display test");title.setTextSize(24);page.addView(title);
   TextView help=new TextView(this);help.setText("Use test text only. Select the sample, then try Ctrl+C and Ctrl+V (or Command on macOS) from TeamViewer. Also try F8 / F9 with shortcuts enabled. Compare with long-press Paste. Only modifier and input-route metadata is recorded while this screen is visible; clipboard and typed text are never logged. Close clears the field.\n\nThe alternating panel below helps check whether remote video updates.");page.addView(help);
+  if(ui!=null){
+   ui.title(title,28);ui.body(help);help.setPadding(0,ui.dp(12),0,ui.dp(16));
+   TextView label=new TextView(this);label.setText(R.string.test_text);ui.label(label);
+   label.setPadding(0,0,0,ui.dp(4));page.addView(label);
+  }
   EditText field=new EditText(this){
    @Override public InputConnection onCreateInputConnection(EditorInfo info){
     InputConnection base=super.onCreateInputConnection(info);if(base==null)return null;
@@ -43,13 +65,15 @@ public class KeyboardTestActivity extends Activity {
     boolean handled=super.onTextContextMenuItem(id);record("Edit action: "+name+" handled="+handled);return handled;
    }
   };
+  if(ui!=null)ui.input(field);
   field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
   field.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);field.setSaveEnabled(false);field.setText("TVSA test 123");page.addView(field);
   Button select=new Button(this);select.setText("Select test text");select.setOnClickListener(v->{field.requestFocus();field.selectAll();});page.addView(select);
-  Button redraw=new Button(this);redraw.setText("Display check: BLUE");redraw.setBackgroundColor(0xff3168a8);redraw.setTextColor(0xffffffff);
-  redraw.setOnClickListener(v->{boolean next=redraw.getTag()==null;redraw.setTag(next?Boolean.TRUE:null);redraw.setText(next?"Display check: ORANGE":"Display check: BLUE");redraw.setBackgroundColor(next?0xffa84b10:0xff3168a8);record("Display panel changed");});page.addView(redraw);
+  Button redraw=new Button(this);if(ui!=null){ui.button(select,true,false);ui.button(redraw,false,false);}displayCheck(redraw,false,ui);
+  redraw.setOnClickListener(v->{boolean next=redraw.getTag()==null;redraw.setTag(next?Boolean.TRUE:null);displayCheck(redraw,next,ui);record("Display panel changed");});page.addView(redraw);
   results=new TextView(this);results.setText("Waiting for test input…");results.setTextIsSelectable(true);page.addView(results);
   Button close=new Button(this);close.setText("Close test");close.setOnClickListener(v->{field.setText("");finish();});page.addView(close);
+  if(ui!=null){ui.log(results);ui.button(close,false,false);}
  }
  private String describe(KeyEvent e){
   int code=e.getKeyCode();String key;

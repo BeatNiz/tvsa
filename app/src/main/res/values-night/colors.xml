@@ -1,0 +1,29 @@
+<resources>
+    <color name="paper">#17191c</color>
+    <color name="fog">#141518</color>
+    <color name="mist">#202329</color>
+    <color name="hairline">#2c3036</color>
+    <color name="input_border">#3a3e46</color>
+    <color name="ink">#f2f2f3</color>
+    <color name="text_2">#c9cbd0</color>
+    <color name="muted">#a3a6af</color>
+    <color name="dim">#5c636d</color>
+    <color name="navy">#8fb0dc</color>
+    <color name="navy_tint">#2e323a</color>
+    <color name="peach">#3d3331</color>
+    <color name="peach_soft">#2b2623</color>
+    <color name="sienna">#f8c2ab</color>
+    <color name="pine">#b5dcb0</color>
+    <color name="pine_tint">#2b332f</color>
+    <color name="coral">#d98b78</color>
+    <color name="amber_text">#e6c98a</color>
+    <color name="amber_fill">#2d2614</color>
+    <color name="amber_border">#4a3d1c</color>
+    <color name="jupiter_orange">#ff9000</color>
+    <color name="primary">@color/primary_dark</color>
+    <color name="on_primary">@color/paper</color>
+    <color name="background">@color/fog</color>
+    <color name="surface">@color/paper</color>
+    <color name="outline">@color/hairline</color>
+    <color name="error">@color/coral</color>
+</resources>

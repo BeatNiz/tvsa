@@ -72,23 +72,29 @@ final class ManualSupport {
  private void hide(){if(panel!=null){try{windows.removeViewImmediate(panel);}catch(RuntimeException ignored){}panel=null;}}
  private void show(String message,List<Target> targets){
   hide();if(!active())return;
-  panel=new LinearLayout(overlayContext);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+  android.content.Context themed=JdfUi.configured(overlayContext);
+  JdfUi ui=JdfUi.mode(themed)>=JdfUi.LIGHT?new JdfUi(themed):null;
+  panel=new LinearLayout(themed);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
   GradientDrawable background=new GradientDrawable();background.setColor(Color.rgb(24,39,52));background.setCornerRadius(dp(18));background.setStroke(dp(1),Color.rgb(105,163,184));panel.setBackground(background);
-  TextView title=new TextView(overlayContext);title.setText("TVSA · Manual support");title.setTextColor(Color.rgb(255,203,154));title.setTextSize(15);panel.addView(title);
-  TextView status=new TextView(overlayContext);status.setText(message);status.setTextColor(Color.WHITE);status.setTextSize(12);status.setPadding(0,dp(6),0,dp(6));panel.addView(status);
+  TextView title=new TextView(themed);title.setText("TVSA · Manual support");title.setTextColor(Color.rgb(255,203,154));title.setTextSize(15);panel.addView(title);
+  TextView status=new TextView(themed);status.setText(message);status.setTextColor(Color.WHITE);status.setTextSize(12);status.setPadding(0,dp(6),0,dp(6));panel.addView(status);
+  if(ui!=null){
+   panel.setBackground(ui.shape(R.color.paper,R.color.input_border,12));
+   ui.title(title,20);ui.body(status);
+  }
   if(!targets.isEmpty()){
-   LinearLayout choices=new LinearLayout(overlayContext);choices.setOrientation(LinearLayout.VERTICAL);
+   LinearLayout choices=new LinearLayout(themed);choices.setOrientation(LinearLayout.VERTICAL);
    for(Target target:targets)addButton(choices,target.label,()->perform(target));
-   ScrollView scroll=new ScrollView(overlayContext);scroll.addView(choices);
+   ScrollView scroll=new ScrollView(themed);scroll.addView(choices);
    panel.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(200),targets.size()*dp(52))));
   }
   if(!searching){
-   LinearLayout editActions=new LinearLayout(overlayContext);
+   LinearLayout editActions=new LinearLayout(themed);
    addButton(editActions,"Copy",()->edit(AccessibilityNodeInfo.ACTION_COPY));
    addButton(editActions,"Paste",()->edit(AccessibilityNodeInfo.ACTION_PASTE));
    panel.addView(editActions);
   }
-  LinearLayout actions=new LinearLayout(overlayContext);
+  LinearLayout actions=new LinearLayout(themed);
   if(!searching)addButton(actions,"Read buttons",this::readButtons);
   addButton(actions,"Move",()->{bottom=!bottom;show(message,targets);});
   addButton(actions,"Close",this::stop);panel.addView(actions);
@@ -99,7 +105,13 @@ final class ManualSupport {
   try{windows.addView(panel,lp);}catch(RuntimeException e){stop();toast("Android did not allow the manual helper window.");}
  }
  private void addButton(LinearLayout row,String title,Runnable action){
-  Button button=new Button(overlayContext);button.setText(title);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(dp(48));
+  Button button=new Button(row.getContext());button.setText(title);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(dp(48));
+  if(JdfUi.mode(row.getContext())>=JdfUi.LIGHT){
+   JdfUi ui=new JdfUi(row.getContext());
+   ui.button(button,false,false);
+   button.setBackground(new android.graphics.drawable.InsetDrawable(ui.ripple(0,R.color.ink,R.color.ink),dp(2),dp(4),dp(2),dp(4)));
+   button.setPadding(dp(8),dp(8),dp(8),dp(8));
+  }
   if(row.getOrientation()==LinearLayout.HORIZONTAL)row.addView(button,new LinearLayout.LayoutParams(0,-2,1));else row.addView(button,new LinearLayout.LayoutParams(-1,dp(52)));
   button.setOnClickListener(v->action.run());
  }
