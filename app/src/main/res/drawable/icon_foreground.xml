@@ -1,3 +1,10 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="20%">
-    <bitmap android:src="@drawable/jdf_logo" android:gravity="fill" android:filter="true" />
-</inset>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A 54-unit Jupiter centered at (50,50) on the adaptive 108-unit canvas. -->
+    <item>
+        <inset android:insetLeft="21.2963%" android:insetTop="21.2963%"
+            android:insetRight="28.7037%" android:insetBottom="28.7037%">
+            <bitmap android:src="@drawable/jdf_logo" android:gravity="fill" android:filter="true" />
+        </inset>
+    </item>
+    <item android:drawable="@drawable/tvsa_display" />
+</layer-list>

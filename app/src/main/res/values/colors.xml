@@ -8,7 +8,8 @@
     <color name="text_2">#4a4e57</color>
     <color name="muted">#666973</color>
     <color name="dim">#b3b6bd</color>
-    <color name="navy">#2c4a73</color>
+    <color name="navy">@color/launcher_navy</color>
+    <color name="launcher_navy">#2c4a73</color>
     <color name="navy_tint">#e7effa</color>
     <color name="peach">#fbe1d1</color>
     <color name="peach_soft">#fdeee3</color>

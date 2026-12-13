@@ -2,6 +2,10 @@
 
 Follow the [official JDF guide](https://gitlab.com/Jupiterdataflow/jdf-solutions/-/blob/main/DESIGN.md) and its Android section for all new UI. The default is JDF light. The original artwork and screenshots below document the earlier themes.
 
+## TVSA product icon
+
+The Android launcher and splash screen combine the official Jupiter artwork with a checked monitor at the lower right. Keep the original PNG and the in-app header unchanged. Position the foreground within the central 66-unit circle on the 108-unit adaptive canvas. The Android 13 themed icon uses a separate silhouette with negative space for the check. Notifications use the monitor alone for legibility at 24 px.
+
 ## Historical theme reference
 
 ### B-ATVSS — Jupiter edition
