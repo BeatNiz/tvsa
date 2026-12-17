@@ -7,7 +7,8 @@ import org.w3c.dom.*;
 import java.util.*;
 
 public class ShareAccessibilityService extends AccessibilityService {
- private static ShareAccessibilityService instance;
+ private static volatile ShareAccessibilityService instance;
+ static boolean connected(){return instance!=null;}
  private ManualSupport manual;
  private final ShortcutKeys shortcutKeys=new ShortcutKeys();
  private String shortcutStatus="Off";
@@ -53,18 +54,20 @@ public class ShareAccessibilityService extends AccessibilityService {
   return true;
  }
 
+ static boolean startSleepSearch(){return instance!=null&&instance.manual!=null&&instance.manual.startSleepSearch();}
  static boolean startManual(boolean findSetting){return instance!=null&&instance.manual!=null&&instance.manual.start(findSetting);}
+ static void dismissVisibilityResult(){if(instance!=null&&instance.manual!=null)instance.manual.dismissSearchResult();}
  static void stopManual(){if(instance!=null&&instance.manual!=null)instance.manual.stop();}
  private final Handler handler=new Handler(Looper.getMainLooper());
  private long lastHost,lastError;private final PromptRetry retries=new PromptRetry();private boolean pending,reportedStuck;private int observedWindow=-1;
  private final Runnable scanLoop=new Runnable(){public void run(){if(State.enabled(ShareAccessibilityService.this))scan();handler.postDelayed(this,2000);}};
- @Override protected void onServiceConnected(){instance=this;configureShortcuts();if(manual!=null)manual.stop();manual=new ManualSupport(this);handler.removeCallbacks(scanLoop);handler.post(scanLoop);LogStore.write(this,"Accessibility assistant connected");if(State.enabled(this)&&State.prefs(this).getBoolean("resume",true)&&!MonitorService.active)State.start(this);}
+ @Override protected void onServiceConnected(){instance=this;configureShortcuts();if(manual!=null)manual.stop();manual=new ManualSupport(this);handler.removeCallbacks(scanLoop);handler.post(scanLoop);LifecycleAudit.event(this,"Accessibility service connected");if(State.enabled(this)&&State.prefs(this).getBoolean("resume",true)&&!MonitorService.active)State.start(this);}
  @Override public void onAccessibilityEvent(AccessibilityEvent e){
   if(State.enabled(this)&&e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)UssdProtection.observe(this,e.getPackageName());
   if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && State.HOST.contentEquals(e.getPackageName()==null?"":e.getPackageName()))lastHost=SystemClock.elapsedRealtime();
  }
  @Override public void onInterrupt(){shortcutKeys.clear();if(manual!=null)manual.stop();}
- @Override public void onDestroy(){if(manual!=null)manual.stop();if(instance==this)instance=null;handler.removeCallbacksAndMessages(null);super.onDestroy();}
+ @Override public void onDestroy(){LifecycleAudit.event(this,"Accessibility service destroyed; cause unknown");if(manual!=null)manual.stop();if(instance==this)instance=null;handler.removeCallbacksAndMessages(null);super.onDestroy();}
  private Element snapshot(Document d,AccessibilityNodeInfo node,Map<String,AccessibilityNodeInfo> nodes,int depth){
   if(node==null)return null;if(depth>40||nodes.size()>=400){node.recycle();return null;}
   Element el=d.createElement("node");String key=Integer.toString(nodes.size());nodes.put(key,node);el.setAttribute("key",key);
@@ -81,7 +84,7 @@ public class ShareAccessibilityService extends AccessibilityService {
  }
  private void scan(){
   CaptureTransition.check(this);
-  if(ManualSupport.active())return;
+  if(ManualSupport.active()||CoordinationProvider.reserved())return;
   long now=SystemClock.elapsedRealtime();
   Map<String,AccessibilityNodeInfo> nodes=new HashMap<>();AccessibilityNodeInfo root=null;
   try{
@@ -94,7 +97,7 @@ public class ShareAccessibilityService extends AccessibilityService {
    Document doc=f.newDocumentBuilder().newDocument();
    Element xml=snapshot(doc,root,nodes,0);if(xml==null)return;doc.appendChild(xml);
    String label="Host";try{label=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(State.HOST,0)).toString();}catch(Exception ignored){}
-   String remote=State.prefs(this).getBoolean("remote",true)?State.prefs(this).getString("xpath",""):"";
+   String remote=RemoteConfig.enabled(this)?State.prefs(this).getString("xpath",""):"";
    Element target=Selector.select(doc,remote,label,lastHost>0&&now-lastHost<20000);
    if(target==null){return;}
    if(State.prefs(this).getBoolean("diagnosticOnly",false)){

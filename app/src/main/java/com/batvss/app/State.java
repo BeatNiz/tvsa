@@ -7,7 +7,6 @@ import android.os.PowerManager;
 
 final class State {
  static final String HOST="com.teamviewer.host.market";
- static final String DEFAULT_TOPIC="n27WshbfOz0V1qCM_tw_session";
  static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("batvss",0);}
  static boolean enabled(Context c){return prefs(c).getBoolean("enabled",false);}
  static boolean accessibility(Context c){

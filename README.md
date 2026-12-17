@@ -1,6 +1,6 @@
 # TVSA
 
-TVSA 0.8.4. Native Android prototype, independent of Automate. All app-owned text is English; Android and TeamViewer settings use the device language. Package: `com.batvss.app`. Android 8+; tested scope is recorded in `VALIDATION.md`.
+TVSA 0.8.5. Native Android prototype, independent of Automate. All app-owned text is English; Android and TeamViewer settings use the device language. Package: `com.batvss.app`. Android 8+; tested scope is recorded in `VALIDATION.md`.
 
 ## First use
 
@@ -140,3 +140,19 @@ Settings > Keyboard & display test provides a foreground-only test field and bou
 Enable Keyboard Copy / Paste in Settings (off by default). Defaults are F8=Copy, F9=Paste; choose distinct F1-F12 keys in Choose Copy / Paste keys. Requires the assistant running, unlocked/awake device, no USSD or diagnostic-only mode and no manual panel. Only the configured unmodified keys are handled, once per press. No overlay, toast, notification, clipboard-content read or text logging is used. Native Android/target-app clipboard UI is outside TVSA control. Other keys are passed through. Another enabled accessibility key filter prevents requesting this feature; remote key delivery still requires testing. Diagnostics shows the last action status/time. TeamViewer must transmit real key events; this feature cannot reconstruct discarded keys.
 
 Validation note: F8/F9 did not work through the tested Samsung/TeamViewer session. This experimental option remains off by default and was disabled on the test phone. The floating Copy/Paste helper was verified separately. Do not treat this release as a fix for TeamViewer keyboard transport or black-screen transmission.
+
+
+## Pause protection and lifecycle diagnostics (0.8.5)
+Pausing from the app now requires confirmation. The notification opens Review pause instead of immediately stopping; old STOP notification intents cannot bypass confirmation. Diagnostics records the last explicit Start/Pause choice and time, requested state versus actual accessibility connection, lifecycle events and the latest available Android process-exit reason (Android 11+). Exit records are incomplete and do not identify which other app caused a stop.
+
+An enabled assistant is resumed after its own package update independently of the Resume after device restart switch. Boot still respects that switch. Explicit pauses are preserved across both. Opening TVSA retries starting a missing monitor only if the saved requested state is enabled. Force-stop, removed permissions, cleared data and manufacturer restrictions cannot be prevented by this app. Nothing automatically re-enables an explicitly paused assistant.
+
+
+### Screen visibility from Home (0.8.7)
+Home now includes **Black or hidden screen?** with **Find and enable**, or **Review enabled option** when Android reports it on. The native guide explains prerequisites and sensitive-content exposure before the existing one-shot Developer options search. This is not a general black-screen or remote-input repair.
+
+The panel reports found/enabled, already enabled, found/unconfirmed, not found within checked pages, interrupted or unavailable. **Back to TVSA** closes the panel; Home keeps the last result and timestamp and displays a native result dialog once. A search interrupted by process/service loss is not left showing Searching indefinitely. No automatic retries or extra permissions were added.
+
+
+### Compact Home overview (0.8.8)
+Assistant status, Device readiness and Black or hidden screen are shown in that order. The overview stays above an independently scrolling tools area. Screen visibility is a neutral secondary row with a short result and Find option / Review button. Tap the status card for full status and last confirmation; tap the visibility caption for the dated result. The existing native guide and automatic result notice are unchanged. Overview scrolling is available when short windows or large fonts prevent fitting all three cards.

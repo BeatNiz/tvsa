@@ -9,8 +9,9 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-  <queries><package android:name="com.teamviewer.host.market"/><intent><action android:name="android.intent.action.DIAL"/></intent></queries>
-  <application android:label="TVSA" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+  <queries><package android:name="mx.jupiterdroid"/><package android:name="com.teamviewer.host.market"/><intent><action android:name="android.intent.action.DIAL"/></intent></queries>
+  <application android:name=".TvsaApplication" android:label="TVSA" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+    <provider android:name=".CoordinationProvider" android:authorities="com.batvss.app.coordination" android:exported="true"/>
     <activity android:theme="@style/LaunchTheme" android:name=".MainActivity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>

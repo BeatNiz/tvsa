@@ -214,3 +214,31 @@ Release build/lint, alignment and v2/v3 signing passed. Final dist/TVSA.apk SHA2
 - A desktop companion and separate authenticated command channel would be a distinct implementation; not delivered or tested.
 
 Release rebuild 2026-12-02: assembleRelease/lintRelease, zip alignment and v2/v3 signatures verified. dist/TVSA.apk SHA-256: D2AAD269B9D13BFC29803A0BA457C78C16264B4ACE376A6903F6749B12CBAC0E. JVM suites passed earlier against the same implementation; only documentation changed afterward.
+
+## TVSA 0.8.5 - pause protection (2026-12-03)
+- User clarified that affected devices show Assistant paused / Start assistant. Source audit found only explicit app/notification stop paths writing enabled=false; absent/new preferences also default false. No evidence identifies the actual historical trigger. Android killing the process does not itself write this preference.
+- Added native pause confirmation. Notification opens the same confirmation; legacy STOP intents no longer immediately pause. Last explicit Start/Pause source/time stored in preferences and bounded event log.
+- Added requested-state, actual accessibility connection and lifecycle diagnostics. Application startup reads the latest available main-process ApplicationExitInfo record (Android 11+), deduplicated by timestamp; raw descriptions, traces and another-app attribution are excluded.
+- Fixed MY_PACKAGE_REPLACED recovery to depend on saved enabled state, independently of boot opt-in. BOOT_COMPLETED still requires opt-in; both preserve an explicit pause. Visible-app resume retries a missing monitor only when enabled remains true.
+- Added 16 resume policy cases (enabled/paused, boot preference, update/boot/unknown/null actions); all JVM suites passed. Physical-device pause/update/reboot behavior has not been tested for 0.8.5. No device installed, force-stopped or rebooted in this task.
+- Release build/lint, zip alignment and v2/v3 signing verified. dist/TVSA.apk SHA-256: C59B1628287C0491BE949DDE6B8EDD8FB249354F137341B14EB0F9DCEA3C7FED.
+0.8.6: Coordinación local con JupiterDroid mediante reserva exclusiva de 30 segundos y consulta de estado real. Sólo acepta llamadas de mx.jupiterdroid; respeta soporte manual y protección USSD. Reserva aplaza scan y recuperación de Host. 11 pruebas de exclusión/caducidad/liberación y suites previas correctas. Instalado en Test G; paquete ajeno rechazado. Prueba con ambos asistentes activos pendiente por configuración incompleta; TVSA se dejó pausada y con Accesibilidad desactivada como antes.
+
+
+## TVSA 0.8.7 - Home screen visibility guide (2026-12-09)
+- Added a Home card, native prerequisite/disclosure dialogs, persistent search outcomes/timestamp and a one-time result dialog on return. Existing light/dark/system styles reused; app-owned text remains English.
+- Search completion panel offers Back to TVSA instead of Copy/Paste. Returning for the result dismisses the panel. Cancel/service loss is interrupted; found-but-unconfirmed differs from not-found. Not-found refers to checked pages, not guaranteed OEM absence.
+- Existing exact Settings-title matching recognizes both English labels, alongside translated Settings resource lookup. Activation remains one-shot and user-initiated; success requires Android readback or an already-checked switch. No new permissions or bypass mechanisms.
+- Existing JVM suites passed. assembleRelease/lintRelease, v2/v3 signature and alignment checks passed. aapt verified com.batvss.app versionName 0.8.7 / versionCode 28.
+- New layout, device-specific search and native result return not tested on hardware in this task. No Samsung installation, setting change or reboot. No universal black-screen fix claimed.
+- Final dist/TVSA.apk SHA-256: CE172546026DF13691FB04CE39CC0593123334E9352020A8DB1E773ACF647006.
+
+
+## TVSA 0.8.8 - compact pinned Home overview (2026-12-09)
+- Reordered Home to Assistant status, Device readiness, Black or hidden screen. Reduced header/spacing, integrated readiness actions, and replaced the highlighted visibility card with a compact neutral row.
+- HomeDashboard measures the overview at natural height and keeps secondary tools independently scrollable. When the viewport is too short (landscape, split-screen or large fonts), the overview also scrolls instead of clipping controls. Buttons retain at least 48dp height.
+- Full assistant detail/last confirmation and full dated visibility result remain available in native dialogs; readiness and search behavior unchanged.
+- assembleRelease/lintRelease, v2/v3 signing and alignment checks passed. aapt confirms 0.8.8 (29). No new behavioral tests added for this presentation change.
+- No ADB devices or configured emulator AVDs available. Real rendering, scrolling, theme/font-size and touch-target usability have not been verified on-device for this layout. No installation or restart performed.
+- Final dist/TVSA.apk SHA-256: 6C2228B68E040D1BC40424B6A91B6B8D0A390E07B1C8CFDD0D813C2156D750A5.
+- Build staging APK copies remain; their deletion was blocked by automatic approval review in the preceding task. Final delivery is dist/TVSA.apk.

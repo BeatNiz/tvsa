@@ -1,4 +1,4 @@
-param([string]$JavaHome, [string]$AndroidSdk, [string]$SigningDirectory = (Join-Path $env:LOCALAPPDATA 'TVSA\Signing'))
+param([string]$JavaHome, [string]$AndroidSdk, [string]$SigningDirectory = (Join-Path $env:LOCALAPPDATA 'TVSA\Signing'), [string]$DeliveryDirectory)
 $ErrorActionPreference = 'Stop'
 if (!$JavaHome) { $JavaHome = $env:JAVA_HOME }
 if (!$AndroidSdk) { $AndroidSdk = $env:ANDROID_HOME }
@@ -8,6 +8,23 @@ $env:JAVA_HOME = $JavaHome
 $env:ANDROID_HOME = $AndroidSdk
 $signer = Join-Path $AndroidSdk 'build-tools\36.0.0\apksigner.bat'
 $aligner = Join-Path $AndroidSdk 'build-tools\36.0.0\zipalign.exe'
+$aapt = Join-Path $AndroidSdk 'build-tools\36.0.0\aapt.exe'
+if (!$DeliveryDirectory) {
+    $defaultDelivery = Join-Path $env:USERPROFILE "Documents\JDF APK's"
+    if (Test-Path -LiteralPath $defaultDelivery -PathType Container) {
+        $DeliveryDirectory = $defaultDelivery
+    }
+}
+if ($DeliveryDirectory) {
+    $DeliveryDirectory = (Resolve-Path -LiteralPath $DeliveryDirectory).ProviderPath
+    if (!(Test-Path -LiteralPath $DeliveryDirectory -PathType Container)) {
+        throw 'APK delivery destination must be a directory.'
+    }
+    $projectDist = Join-Path $PSScriptRoot 'dist'
+    if ($DeliveryDirectory.TrimEnd([IO.Path]::DirectorySeparatorChar) -eq $projectDist) {
+        throw 'Use a separate directory for the versioned APK copy.'
+    }
+}
 foreach ($name in @('TVSA-release.p12','store-password.txt','legacy-development.keystore','TVSA-development-to-release.lineage')) {
     if (!(Test-Path -LiteralPath (Join-Path $SigningDirectory $name))) { throw "Missing signing file: $name. Restore the signing backup before building." }
 }
@@ -46,6 +63,41 @@ try {
     & $aligner -c -p 4 $signed
     if ($LASTEXITCODE -ne 0) { throw 'Signed APK alignment verification failed.' }
     Copy-Item -LiteralPath $signed -Destination (Join-Path $dist 'TVSA.apk') -Force
+    if ($DeliveryDirectory) {
+        # Read the version from the signed artifact, through the ASCII staging directory.
+        $metadata = & $aapt dump badging TVSA.apk
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read signed APK metadata.' }
+        $packageLine = $metadata | Where-Object { $_ -like 'package:*' } | Select-Object -First 1
+        if ($packageLine -notmatch "^package: name='com\.batvss\.app' versionCode='[0-9]+' versionName='([0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?)'") {
+            throw 'Unexpected TVSA package name or version in signed APK.'
+        }
+        $deliveryName = "TVSA-$($Matches[1]).apk"
+        $deliveryApk = Join-Path $DeliveryDirectory $deliveryName
+        $pending = Join-Path $DeliveryDirectory ('.TVSA-' + [Guid]::NewGuid().ToString('N') + '.pending')
+        $expectedHash = (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash
+        try {
+            Copy-Item -LiteralPath $signed -Destination $pending
+            if ((Get-FileHash -LiteralPath $pending -Algorithm SHA256).Hash -ne $expectedHash) {
+                throw 'APK delivery copy failed SHA-256 verification.'
+            }
+            if ([IO.File]::Exists($deliveryApk)) {
+                [IO.File]::Replace($pending, $deliveryApk, [NullString]::Value)
+            } else {
+                [IO.File]::Move($pending, $deliveryApk)
+            }
+            if ((Get-FileHash -LiteralPath $deliveryApk -Algorithm SHA256).Hash -ne $expectedHash) {
+                throw 'Published APK failed SHA-256 verification.'
+            }
+        } finally {
+            if (Test-Path -LiteralPath $pending -PathType Leaf) { Remove-Item -LiteralPath $pending }
+        }
+        $oldCopies = Get-ChildItem -LiteralPath $DeliveryDirectory -File | Where-Object {
+            $_.Name -ne $deliveryName -and $_.Name -match '^TVSA(?:-[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?)?\.apk$'
+        }
+        foreach ($oldCopy in $oldCopies) { Remove-Item -LiteralPath $oldCopy.FullName }
+        Write-Host "Published $deliveryApk (SHA-256 verified)."
+    }
+    Remove-Item -LiteralPath $aligned,$signed,'app/build/outputs/apk/release/app-release-unsigned.apk'
 } finally { Pop-Location }
 Write-Host "Build workspace: $stage"
 Write-Host 'Created dist/TVSA.apk (signed release; signature and alignment verified).'

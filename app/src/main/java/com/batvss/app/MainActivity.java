@@ -16,7 +16,9 @@ import java.text.DateFormat;
 import java.util.Date;
 
 public class MainActivity extends Activity {
- private TextView protectionText;
+ private TextView protectionText,visibilityText,sleepStatus;
+ private Button visibilityButton;
+ private boolean resumed;
  private TextView statusTitle,lastEvent;private Button controlButton;
  private boolean settingsPage; private TextView diagnosticsText;
  private boolean dark; private int themeMode;
@@ -100,10 +102,10 @@ public class MainActivity extends Activity {
   "For TeamViewer Host: enable notifications, allow unrestricted battery use and disable unused-app permission removal. Complete Host account assignment in TeamViewer itself. TVSA never handles your TeamViewer credentials."};
  @Override public void onCreate(Bundle b){configureAppearance();super.onCreate(b);if(Build.VERSION.SDK_INT>=31)getSplashScreen().setOnExitAnimationListener(splash->{
   splash.animate().alpha(0f).setDuration(180).withEndAction(splash::remove).start();
- });if(b!=null)settingsPage=b.getBoolean("settingsPage",false);build();if(b!=null){setupStep=b.getInt("step",-1);settingsOpened=b.getBoolean("settingsOpened",false);}}
+ });if(b!=null)settingsPage=b.getBoolean("settingsPage",false);build();if("REVIEW_PAUSE".equals(getIntent().getAction())){getIntent().setAction(null);handler.post(this::stopAssistant);}if(b!=null){setupStep=b.getInt("step",-1);settingsOpened=b.getBoolean("settingsOpened",false);}}
  @Override public void onSaveInstanceState(Bundle out){out.putBoolean("settingsPage",settingsPage);out.putInt("step",setupStep);out.putBoolean("settingsOpened",settingsOpened);super.onSaveInstanceState(out);}
- @Override protected void onResume(){super.onResume();handler.post(refresh);if(settingsOpened){settingsOpened=false;handler.postDelayed(this::showStep,300);}}
- @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
+ @Override protected void onResume(){super.onResume();resumed=true;if(State.enabled(this)&&!MonitorService.active){LifecycleAudit.event(this,"Recovering requested monitor after user opened TVSA");State.start(this);}handler.post(refresh);if(settingsOpened){settingsOpened=false;handler.postDelayed(this::showStep,300);}}
+ @Override protected void onPause(){resumed=false;handler.removeCallbacks(refresh);super.onPause();}
  private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));if(ui!=null){ui.body(t);if(size<13){t.setTextSize(13);t.setTextColor(muted);}t.setPadding(0,dp(4),0,dp(4));}page.addView(t);return t;}
  private void heading(String s){
@@ -163,7 +165,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onBackPressed(){if(settingsPage){settingsPage=false;build();updateStatus();}else super.onBackPressed();}
  private void build(){
-  protectionText=null;stateText=null;permissionText=null;diagnosticsText=null;statusTitle=null;lastEvent=null;controlButton=null;
+  sleepStatus=null;visibilityText=null;visibilityButton=null;protectionText=null;stateText=null;permissionText=null;diagnosticsText=null;statusTitle=null;lastEvent=null;controlButton=null;
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);if(ui!=null)scroll.setBackgroundColor(getColor(R.color.fog));else scroll.setBackground(new JupiterBackdrop(dark));
   page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);if(ui!=null)page.setPadding(dp(16),0,dp(16),settingsPage?dp(24):0);else page.setPadding(dp(20),dp(settingsPage?16:8),dp(20),dp(settingsPage?28:8));
   android.widget.FrameLayout wrapper=new android.widget.FrameLayout(this);wrapper.addView(page,new android.widget.FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels,dp(600)),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));scroll.addView(wrapper);setContentView(scroll);
@@ -234,7 +236,37 @@ public class MainActivity extends Activity {
   Button host=button("Open Host",()->{Intent launch=getPackageManager().getLaunchIntentForPackage(State.HOST);if(launch!=null)open(launch);else toast("Install TeamViewer Host first.");});page.removeView(host);compactButton(host);
   LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.setMarginEnd(dp(4));LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);right.setMarginStart(dp(4));if(stackActions){quick.addView(setup,-1,-2);quick.addView(host,-1,-2);}else{quick.addView(setup,left);quick.addView(host,right);}
   LinearLayout.LayoutParams quickParams=new LinearLayout.LayoutParams(-1,-2);quickParams.topMargin=dp(8);page.addView(quick,quickParams);
+  LinearLayout visibility=homeCard(root,10);visibility.setOrientation(stackActions?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);visibility.setGravity(Gravity.CENTER_VERTICAL);visibility.setElevation(0);
+  LinearLayout caption=new LinearLayout(this);caption.setOrientation(LinearLayout.VERTICAL);visibility.addView(caption,stackActions?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));page=caption;
+  TextView visibilityTitle=text("Black or hidden screen?",16,ink);if(ui!=null)ui.label(visibilityTitle);else visibilityTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));visibilityTitle.setPadding(0,0,0,dp(3));
+  visibilityText=text("",12,muted);visibilityText.setPadding(0,0,0,0);visibilityText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  caption.setOnClickListener(v->dialogBuilder().setTitle("Screen visibility").setMessage(VisibilitySearch.summary(this)).setPositiveButton("Find and enable",(d,w)->screenSharingCompatibility()).setNegativeButton("Close",null).show());
+  caption.setContentDescription("Screen visibility. Tap for the last result and details.");
+  page=visibility;visibilityButton=button("Find option",this::screenSharingCompatibility);compactButton(visibilityButton);
+  LinearLayout.LayoutParams visibilityAction=new LinearLayout.LayoutParams(stackActions?-1:dp(ui!=null?112:104),-2);visibilityAction.setMarginStart(stackActions?0:dp(ui!=null?8:10));visibilityButton.setLayoutParams(visibilityAction);
+  if(ui==null)visibilityButton.setTextSize(13);visibilityButton.setPadding(dp(8),dp(8),dp(8),dp(8));
   LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.VERTICAL);if(ui!=null)tools.setPadding(dp(16),0,dp(16),dp(24));else tools.setPadding(dp(20),0,dp(20),dp(20));page=tools;
+  LinearLayout sleep=homeCard(tools,8);
+  sleep.setOrientation(stackActions?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+  sleep.setGravity(Gravity.CENTER_VERTICAL);
+  LinearLayout sleepCaption=new LinearLayout(this);
+  sleepCaption.setOrientation(LinearLayout.VERTICAL);
+  sleep.addView(sleepCaption,stackActions?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+  page=sleepCaption;
+  TextView sleepTitle=text(sleepProtectionTitle(),16,ink);
+  if(ui!=null)ui.label(sleepTitle);else sleepTitle.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  sleepTitle.setPadding(0,0,0,dp(3));
+  sleepStatus=text(isSamsung()?"Device Care battery settings":"TVSA and TeamViewer Host",12,muted);
+  sleepStatus.setPadding(0,0,0,0);
+  sleepStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  page=sleep;
+  Button sleepButton=button("Review",this::showSleepProtection);
+  compactButton(sleepButton);
+  LinearLayout.LayoutParams sleepAction=new LinearLayout.LayoutParams(stackActions?-1:dp(ui!=null?112:104),-2);
+  sleepAction.setMarginStart(stackActions?0:dp(ui!=null?8:10));
+  sleepButton.setLayoutParams(sleepAction);
+  if(ui==null)sleepButton.setTextSize(13);
+  page=tools;
   button("USSD protection",this::chooseUssdProtection);
   protectionText=text(UssdProtection.summary(this),11,muted);
   button("Connection help",this::connectionHelp);
@@ -268,6 +300,88 @@ public class MainActivity extends Activity {
   LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)button.getLayoutParams();params.topMargin=dp(8);button.setLayoutParams(params);
  }
 
+ private boolean isSamsung(){
+  return "samsung".equalsIgnoreCase(Build.MANUFACTURER);
+ }
+ private String sleepProtectionTitle(){
+  return isSamsung()?"Automatic app sleep":"Keep apps awake";
+ }
+ private void showSleepProtection(){
+  if(isSamsung()){
+   SleepSearch.Result last=SleepSearch.result(this);
+   String previous=last==null?"":"Last result: "+last.label+".\n\n";
+   dialogBuilder().setTitle("Automatic app sleep")
+    .setMessage(previous+"TVSA will look for Put unused apps to sleep in Device Care and turn it off if it is on. "
+     +"This changes the setting for all apps. Keep Android Settings open while TVSA searches."
+     +"\n\nIf the search does not find the setting, use Open Battery to review Background usage limits.")
+    .setPositiveButton("Find and turn off",(d,w)->startAutomaticSleepSearch())
+    .setNeutralButton("Open Battery",(d,w)->openSamsungBattery())
+    .setNegativeButton("Close",null).show();
+   return;
+  }
+  dialogBuilder().setTitle("Keep apps awake")
+   .setMessage("Use each app's Battery settings to allow background use. Choose Unrestricted or the equivalent if available. "
+    +"Some devices also have a separate manufacturer setting for sleeping apps or auto-start.\n\n"+batteryExemptionStatus())
+   .setPositiveButton("App battery settings",(d,w)->showAppBatterySettings())
+   .setNegativeButton("Close",null).show();
+ }
+ private void startAutomaticSleepSearch(){
+  if(ManualSupport.searchActive()){
+   toast("A Settings search is already running.");return;
+  }
+  if(!State.enabled(this)||!State.accessibility(this)||!ShareAccessibilityService.connected()){
+   boolean paused=!State.enabled(this);
+   dialogBuilder().setTitle("Start the TVSA assistant")
+    .setMessage("The search needs the TVSA accessibility service. Enable it and start the assistant, then try again.")
+    .setPositiveButton(paused?"Start assistant":"Review setup",(d,w)->{
+     if(paused)startAssistant();else{setupStep=0;showStep();}
+    }).setNegativeButton("Cancel",null).show();return;
+  }
+  if(State.prefs(this).getBoolean("diagnosticOnly",false)||UssdProtection.active(this)){
+   toast("Search is paused by Diagnostic only or USSD protection.");return;
+  }
+  if(ShareAccessibilityService.startSleepSearch()){
+   try{startActivity(new Intent(Settings.ACTION_SETTINGS));return;}
+   catch(ActivityNotFoundException|SecurityException e){ShareAccessibilityService.stopManual();}
+  }
+  SleepSearch.save(this,SleepSearch.Result.UNAVAILABLE);
+  updateStatus();
+ }
+ private void showSleepResult(){
+  if(!resumed||!isSamsung())return;
+  SleepSearch.Result result=SleepSearch.result(this);
+  if(result==null||result==SleepSearch.Result.SEARCHING
+    ||!State.prefs(this).getBoolean("automaticSleepNotice",false))return;
+  State.prefs(this).edit().putBoolean("automaticSleepNotice",false).apply();
+  ShareAccessibilityService.dismissVisibilityResult();
+  dialogBuilder().setTitle(result.label).setMessage(SleepSearch.detail(result))
+   .setPositiveButton("Done",null).show();
+ }
+ private void openSamsungBattery(){
+  try{
+   startActivity(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY));
+  }catch(ActivityNotFoundException|SecurityException e){
+   open(new Intent(Settings.ACTION_SETTINGS));
+  }
+ }
+ private String batteryExemptionStatus(){
+  PowerManager power=getSystemService(PowerManager.class);
+  String hostStatus=!State.hostInstalled(this)?"Not installed"
+   :power.isIgnoringBatteryOptimizations(State.HOST)?"Exempt":"Exemption not reported";
+  return "Android battery optimization\nTVSA: "+(State.battery(this)?"Exempt":"Exemption not reported")
+   +"\nTeamViewer Host: "+hostStatus;
+ }
+ private void showAppBatterySettings(){
+  AlertDialog.Builder dialog=dialogBuilder().setTitle("App battery settings")
+   .setMessage("Open either app, then look for Battery and allow background use.\n\n"+batteryExemptionStatus())
+   .setPositiveButton("TVSA",(d,w)->openAppDetails(getPackageName()))
+   .setNegativeButton("Back",(d,w)->showSleepProtection());
+  if(State.hostInstalled(this))dialog.setNeutralButton("TeamViewer Host",(d,w)->openAppDetails(State.HOST));
+  dialog.show();
+ }
+ private void openAppDetails(String packageName){
+  open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",packageName,null)));
+ }
  private void chooseUssdProtection(){
   dialogBuilder().setTitle("Temporary USSD protection")
    .setItems(new String[]{"Protect for 2 minutes","Protect for 5 minutes","Protect for 15 minutes","End manual protection"},(d,which)->{
@@ -306,8 +420,9 @@ public class MainActivity extends Activity {
   adbMode.setOnCheckedChangeListener((b,on)->{State.prefs(this).edit().putBoolean("adbCompatibility",on).apply();toast(on?ScreenShareSettings.apply(this):"Automatic application disabled. The Android setting was not reverted.");});
   text("Requires a one-time USB ADB authorization. May expose sensitive content during sharing. Applies only to a reported Android 15+ setting, without Shizuku. Android 14 remains supported by the assistant but this option is not assumed available. A saved value does not prove video works. Turning this off does not revert the Android setting.",13,muted);
   button("Check ADB compatibility",()->dialogBuilder().setTitle("ADB compatibility").setMessage(ScreenShareSettings.apply(this)+"\n\n"+ScreenShareSettings.summary(this)).setPositiveButton("Close",null).show());
-  button("Screen-sharing compatibility",this::screenSharingCompatibility);
+  button("Screen visibility help",this::screenSharingCompatibility);
   text("Review the optional Developer setting for sensitive-content visibility. It does not grant remote control or remove every protected screen.",13,muted);
+  button("TeamViewer accessibility button",this::teamViewerAccessibilityButton);
   button("Manual support · Copy / Paste",this::remoteTouchHelp);
   Switch shortcuts=optionSwitch();shortcuts.setText("Keyboard Copy / Paste (no floating panel)");shortcuts.setChecked(State.prefs(this).getBoolean("keyboardShortcuts",false));page.addView(shortcuts);
   shortcuts.setOnCheckedChangeListener((b,on)->{State.prefs(this).edit().putBoolean("keyboardShortcuts",on).apply();ShareAccessibilityService.refreshShortcuts();});
@@ -327,22 +442,23 @@ public class MainActivity extends Activity {
   button("Report connection issue",this::reportIncident);
   text("Reports are stored locally with diagnostics. Repeated reports of the same open issue are ignored until you mark it resolved. Export them from Diagnostics below.",13,muted);
   heading("Permissions & startup");button("Guided setup",()->{setupStep=0;showStep();});
+  button(sleepProtectionTitle(),this::showSleepProtection);
   button("TVSA app & battery settings",()->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
   Switch resume=optionSwitch();resume.setText("Resume after device restart");resume.setPadding(0,dp(16),0,dp(12));resume.setChecked(State.prefs(this).getBoolean("resume",true));page.addView(resume);resume.setOnCheckedChangeListener((b,on)->State.prefs(this).edit().putBoolean("resume",on).apply());
   text("Resume works after a normal restart, potentially after the first unlock. Force stop and manufacturer restrictions can prevent it.",13,muted);
   Switch recovery=optionSwitch();recovery.setText("Reopen Host when its service is missing");recovery.setPadding(0,dp(12),0,dp(12));recovery.setChecked(State.prefs(this).getBoolean("recoverHost",true));page.addView(recovery);recovery.setOnCheckedChangeListener((b,on)->State.prefs(this).edit().putBoolean("recoverHost",on).apply());
   text("Only a missing service signal triggers recovery. Unknown state never triggers a launch. Failed attempts slow down automatically.",13,muted);
   heading("Remote configuration");
-  Switch remote=optionSwitch();remote.setText("Read selectors from ntfy.sh");remote.setChecked(State.prefs(this).getBoolean("remote",true));page.addView(remote);
+  Switch remote=optionSwitch();remote.setText("Read selectors from ntfy.sh");remote.setChecked(RemoteConfig.enabled(this));remote.setEnabled(RemoteConfig.configured(this));page.addView(remote);
   remote.setOnCheckedChangeListener((b,on)->RemoteConfig.setEnabled(this,on));
-  text("ntfy topic",12,muted);
+  if(ui==null)text("ntfy topic",12,muted);
   TextView topicLabel=ui!=null?text("ntfy topic",13,muted):null;
   EditText topic=new EditText(this);
-  if(topicLabel!=null){ui.label(topicLabel);topic.setId(View.generateViewId());topicLabel.setLabelFor(topic.getId());}topic.setSingleLine(true);topic.setHint("ntfy topic");topic.setText(State.prefs(this).getString("topic",State.DEFAULT_TOPIC));page.addView(topic);styleInput(topic);
+  if(topicLabel!=null){ui.label(topicLabel);topic.setId(View.generateViewId());topicLabel.setLabelFor(topic.getId());}topic.setSingleLine(true);topic.setHint("ntfy topic");topic.setText(State.prefs(this).getString("topic",""));page.addView(topic);styleInput(topic);
   button("Save topic",()->{String s=topic.getText().toString().trim();if(!s.matches("[A-Za-z0-9_-]{1,128}")){topic.setError("Use 1-128 letters, digits, hyphens or underscores");return;}
-   RemoteConfig.setTopic(this,s);toast("Topic saved; the local selector is active until a valid update arrives.");});
+   RemoteConfig.setTopic(this,s);remote.setEnabled(true);toast(remote.isChecked()?"Topic saved. Waiting for a valid update.":"Topic saved. Turn on remote updates to use it.");});
   button("Use local selector",()->{RemoteConfig.useLocal(this);remote.setChecked(false);toast("Remote configuration disabled; local selector selected.");});
-  text("Read-only HTTPS polling, about once a minute while awake. No screen contents or logs are sent. The topic is a shared configuration channel: anyone able to publish to it can change the selector. Remote selectors still require a recognized TeamViewer capture dialog.",13,muted);
+  text("Save a topic to make remote updates available. Read-only HTTPS polling, about once a minute while awake. No screen contents or logs are sent. The topic is a shared configuration channel: anyone able to publish to it can change the selector. Remote selectors still require a recognized TeamViewer capture dialog.",13,muted);
   button("Keyboard & display test",()->startActivity(new Intent(this,KeyboardTestActivity.class)));
   heading("Diagnostics");diagnosticsText=text(Diagnostics.read(this),13,muted);diagnosticsText.setTextIsSelectable(true);panel(diagnosticsText,false);diagnosticsText.setLineSpacing(dp(3),1);
   button("View event log",()->(ui==null?dialogBuilder():ui.new Dialog().asLog()).setTitle("Event log (max 256 KiB)").setMessage(LogStore.read(this)).setPositiveButton("Close",null).show());
@@ -350,19 +466,49 @@ public class MainActivity extends Activity {
 
   button("Export event log",()->open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"TVSA-events.txt"),EXPORT));
   button("Clear event log",()->dialogBuilder().setTitle("Clear event log?").setMessage("Stored events will be removed. Monitoring will continue.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{LogStore.clear(this);toast("Event log cleared.");}).show());
-  text("TVSA 0.8.4 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
+  text("TVSA 0.8.15 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
  }
  private void screenSharingCompatibility(){
-  dialogBuilder().setTitle("Screen-sharing compatibility")
-   .setMessage(ScreenShareSettings.summary(this)+"\n\nAndroid 15+ may offer Disable screen share protections in Developer options. Enabling it can expose sensitive content, including notifications, in upcoming sharing sessions. Use it only when you intend to share that content. It does not fix every blocked remote tap or secure app.\n\nEnable Developer options manually first. Find and enable searches the Settings app for this exact option, skips it if already on, and makes at most one switch action. Availability and naming vary by device. You can turn it off again in Developer options.")
+  if(ManualSupport.searchActive()){toast("Search in progress. Keep Developer options open, or close the search panel to cancel.");return;}
+  if(ScreenShareSettings.value(this)==1){
+   VisibilitySearch.record(this,VisibilitySearch.Outcome.ALREADY_ENABLED,"Android reports the setting is already on. No change was made. Reconnect TeamViewer to check the picture; other causes of black video may remain.");
+   showVisibilityResult();updateStatus();return;
+  }
+  if(!ScreenShareSettings.developerEnabled(this)){
+   dialogBuilder().setTitle("Enable Developer options first")
+    .setMessage("This search needs Android Developer options. Enable them manually in Android Settings, then return to TVSA and tap Find and enable. Their location and availability vary by device.")
+    .setPositiveButton("Open Android Settings",(d,w)->open(new Intent(Settings.ACTION_SETTINGS))).setNegativeButton("Not now",null).show();return;
+  }
+  if(!State.enabled(this)||!State.accessibility(this)||!ShareAccessibilityService.connected()){
+   boolean paused=!State.enabled(this);
+   dialogBuilder().setTitle(paused?"Start the assistant first":"Review accessibility setup")
+    .setMessage("The guided search needs the running TVSA accessibility service. Complete this step, then tap Find and enable again.")
+    .setPositiveButton(paused?"Start assistant":"Review setup",(d,w)->{if(paused)startAssistant();else{setupStep=0;showStep();}})
+    .setNegativeButton("Not now",null).show();return;
+  }
+  if(State.prefs(this).getBoolean("diagnosticOnly",false)||UssdProtection.active(this)){
+   dialogBuilder().setTitle("Search temporarily unavailable")
+    .setMessage("Diagnostic only or USSD protection is active. Wait for protection to end, or review these modes in Settings, then try again.")
+    .setPositiveButton("Settings",(d,w)->{settingsPage=true;build();updateStatus();}).setNegativeButton("Close",null).show();return;
+  }
+  dialogBuilder().setTitle("Find and enable screen visibility?")
+   .setMessage("1. TVSA opens Developer options and looks for Turn off screen share protections (also called Disable screen share protections). Keep that page open for up to one minute.\n\n2. If found, TVSA enables the switch once, or skips it if already on. The panel shows the result; tap Back to TVSA to review it here.\n\nEnabling this option can expose sensitive app content and notifications in upcoming sharing sessions. Continue only if you intend to share them. Availability varies by device. This does not fix every black screen or blocked remote tap. You can turn it off again in Developer options.")
    .setPositiveButton("Find and enable",(d,w)->{
-    if(ScreenShareSettings.value(this)==1){toast("Already enabled. No change is needed.");return;}
-    if(!ScreenShareSettings.developerEnabled(this)){toast("Enable Developer options manually first.");return;}
     if(beginManual(true)){
-     try{startActivity(ScreenShareSettings.intent());}catch(RuntimeException e){ShareAccessibilityService.stopManual();toast("Developer options are unavailable on this device.");}
-    }
-   }).setNeutralButton("Open Developer options",(d,w)->open(ScreenShareSettings.intent()))
-   .setNegativeButton("Close",null).show();
+     try{startActivity(ScreenShareSettings.intent());}catch(RuntimeException e){
+      ShareAccessibilityService.stopManual();VisibilitySearch.record(this,VisibilitySearch.Outcome.UNAVAILABLE,"Developer options could not be opened on this device.");showVisibilityResult();
+     }
+    }else{VisibilitySearch.record(this,VisibilitySearch.Outcome.UNAVAILABLE,"The search could not start. Check accessibility, screen lock, Diagnostic only and USSD protection.");showVisibilityResult();}
+   }).setNeutralButton("Open manually",(d,w)->open(ScreenShareSettings.intent()))
+   .setNegativeButton("Not now",null).show();
+ }
+ private void showVisibilityResult(){
+  VisibilitySearch.Outcome result=VisibilitySearch.outcome(this);
+  if(!resumed||result==null||result==VisibilitySearch.Outcome.SEARCHING||!State.prefs(this).getBoolean("visibilityNotice",false))return;
+  VisibilitySearch.acknowledge(this);
+  ShareAccessibilityService.dismissVisibilityResult();
+  dialogBuilder().setTitle(result.title).setMessage(VisibilitySearch.detail(this))
+   .setPositiveButton("Done",null).setNeutralButton("Developer options",(d,w)->open(ScreenShareSettings.intent())).show();
  }
  private boolean beginManual(boolean findSetting){
   if(!State.enabled(this)){toast("Start the assistant first.");return false;}
@@ -379,6 +525,26 @@ public class MainActivity extends Activity {
    }).setNegativeButton("Cancel",null).show();
   }).setNegativeButton("Cancel",null).show();
  }
+ private void teamViewerAccessibilityButton(){
+  var preferences=State.prefs(this);
+  boolean automatic=preferences.getBoolean(TeamViewerAccessibilityButton.PROTECT_PREF,false);
+  String lastResult=preferences.getString("accessibilityButtonResult","");
+  String message=(automatic?"Automatic protection is on.":"Automatic protection is off.")
+   +"\n\n"+TeamViewerAccessibilityButton.status(this)
+   +(lastResult.isEmpty()?"":"\nLast change: "+lastResult)
+   +"\n\nWhen enabled, TVSA removes recognized TeamViewer assignments at assistant startup and checks again in the background. "
+   +"This requires Android 14 or later, the one-time TVSA ADB authorization, and a running assistant. "
+   +"The change only targets the on-screen shortcut. Keep the TeamViewer accessibility service enabled."
+   +"\n\nTo do this in Android Settings, turn off the shortcut for TeamViewer or its add-on. On Samsung, look under Accessibility shortcuts > Accessibility button > Select actions.";
+  dialogBuilder().setTitle("TeamViewer accessibility button").setMessage(message)
+   .setPositiveButton(automatic?"Turn off protection":"Turn on protection",(d,w)->{
+    preferences.edit().putBoolean(TeamViewerAccessibilityButton.PROTECT_PREF,!automatic).apply();
+    toast(automatic?"Automatic protection off. Restore shortcuts in Android Settings if desired."
+     :State.enabled(this)?"Protection enabled. The assistant checks it in the background.":"Protection enabled. Start the assistant to apply it.");
+   })
+   .setNeutralButton("Open Accessibility",(d,w)->open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+   .setNegativeButton("Close",null).show();
+ }
  private void remoteTouchHelp(){
   dialogBuilder().setTitle("Remote touch help")
    .setMessage("If physical taps work but remote taps do not, review TeamViewer Host's control permissions and manufacturer support. Content visibility and input control are separate.\n\nStart the manual helper. For text, focus an editable field, select text for Copy, then tap Copy or Paste. Text actions work only where the app exposes them; password fields are excluded. TVSA never reads the clipboard or logs text.\n\nFor dialogs, open the dialog and tap Read buttons. Choose the exact button you want to activate. TVSA removes its panel before sending one accessibility action, then asks you to verify the result.\n\nSupported controls: visible buttons in Android Settings, System UI, standard permission installers, Play Store, TeamViewer Host and TVSA. Hidden or protected controls may still require a physical tap. TVSA does not disable Play Protect.\n\nThe session expires after five minutes. Automatic confirmation and Host recovery pause while it is open; the current remote session continues. Button labels stay in memory and are not logged or uploaded.")
@@ -387,23 +553,37 @@ public class MainActivity extends Activity {
    .setNegativeButton("Close",null).show();
  }
  private void updateStatus(){
+  if(isSamsung()&&sleepStatus!=null){
+   SleepSearch.Result result=SleepSearch.result(this);
+   String status=result==null?"Device Care battery settings":result.label;
+   if(!status.contentEquals(sleepStatus.getText()))sleepStatus.setText(status);
+  }
+  showSleepResult();
+  if(visibilityText!=null){
+   VisibilitySearch.Outcome outcome=VisibilitySearch.outcome(this);
+   String summary=outcome!=null?outcome.title:ScreenShareSettings.value(this)==1?"Already enabled":"Check Android sharing settings";
+   if(!summary.contentEquals(visibilityText.getText()))visibilityText.setText(summary);
+   boolean searching=ManualSupport.searchActive();visibilityButton.setEnabled(!searching);
+   visibilityButton.setText(ManualSupport.visibilitySearchActive()?"Searching...":ScreenShareSettings.value(this)==1?"Review":"Find option");
+  }
+  showVisibilityResult();
   if(protectionText!=null)protectionText.setText(UssdProtection.summary(this));
   if(diagnosticsText!=null)diagnosticsText.setText(Diagnostics.read(this));
   if(stateText==null)return;
   boolean enabled=State.enabled(this);
   String s=!enabled?"Stopped":!MonitorService.active?"Enabled — service is not running":State.prefs(this).getString("status","Starting assistant…");
   Boolean host=HostNotificationService.hostRunning();
-  boolean access=State.accessibility(this),listener=State.listener(this),overlay=Settings.canDrawOverlays(this),battery=State.battery(this),installed=State.hostInstalled(this);
+  boolean access=State.accessibility(this)&&ShareAccessibilityService.connected(),listener=State.listener(this),overlay=Settings.canDrawOverlays(this),battery=State.battery(this),installed=State.hostInstalled(this);
   boolean ready=access&&listener&&overlay&&battery&&installed;
   boolean observe=State.prefs(this).getBoolean("diagnosticOnly",false);
   statusTitle.setText(enabled&&observe?"Diagnostic only":!enabled?(ui==null?"Assistant paused":"Paused"):!MonitorService.active?"Starting assistant":!access||!listener?"Needs attention":Boolean.TRUE.equals(host)?"Watching for requests":"Checking TeamViewer");
   if(ui==null)statusTitle.setTextColor(enabled&&MonitorService.active&&access&&listener&&Boolean.TRUE.equals(host)?(dark?Color.rgb(144,215,191):Color.rgb(31,106,82)):ink);
-  stateText.setText(enabled&&observe?"Observing only. Automatic confirmation and Host recovery are disabled.":!enabled?"Start the assistant to accept recognized TeamViewer sharing requests.":!MonitorService.active?"Waiting for the monitoring service to start.":!access?"Enable accessibility in Review setup.":!listener?"Enable notification access in Review setup.":Boolean.TRUE.equals(host)?"TeamViewer Host is running. Sharing requests will be checked automatically.":s);
+  stateText.setText(enabled&&observe?"Observing only. Automatic confirmation and Host recovery are disabled.":!enabled?"Start the assistant to accept recognized TeamViewer sharing requests.":!MonitorService.active?"Waiting for the monitoring service to start.":!access?"Accessibility is missing or disconnected. Review setup; Android may require re-enabling the service.":!listener?"Enable notification access in Review setup.":Boolean.TRUE.equals(host)?"TeamViewer Host is running. Sharing requests will be checked automatically.":s);
   if(enabled&&!observe&&MonitorService.active&&UssdProtection.active(this)){
    statusTitle.setText("USSD protection active");stateText.setText("Host recovery and automatic sharing confirmation are paused. Existing sessions continue. "+UssdProtection.summary(this));
   }
   if(enabled&&ManualSupport.active()){
-   statusTitle.setText("Manual support active");stateText.setText("Use Copy / Paste or choose a dialog button in the floating panel. Automatic confirmation and Host recovery are temporarily paused.");
+   statusTitle.setText(ManualSupport.sleepSearchActive()?"Checking automatic app sleep":ManualSupport.searchActive()?"Checking screen visibility":"Manual support active");stateText.setText(ManualSupport.sleepSearchActive()?"Keep Android Settings open while TVSA searches.":ManualSupport.searchActive()?"Keep Developer options open. The search panel will show the result.":"Use Copy / Paste or choose a dialog button in the floating panel. Automatic confirmation and Host recovery are temporarily paused.");
   }
   if(ui!=null){
    if(!enabled)ui.chip(statusTitle,R.color.text_2,R.color.mist);
@@ -428,8 +608,13 @@ public class MainActivity extends Activity {
    dialogBuilder().setTitle("Enable automatic screen sharing?").setMessage("While running, TVSA can confirm recognized TeamViewer screen-sharing requests without asking again. Anyone authorized through your Host configuration may then see your screen. TVSA uses accessibility for this action. You can stop it at any time from this app or its notification.").setPositiveButton("Enable and start",(d,w)->{State.prefs(this).edit().putBoolean("consented",true).apply();runAssistant();}).setNegativeButton("Cancel",null).show();
   }else runAssistant();
  }
- private void runAssistant(){State.prefs(this).edit().putBoolean("enabled",true).apply();LogStore.write(this,"Started by user");State.start(this);updateStatus();}
- private void stopAssistant(){State.prefs(this).edit().putBoolean("enabled",false).apply();ShareAccessibilityService.stopManual();stopService(new Intent(this,MonitorService.class));LogStore.write(this,"Stopped by user");updateStatus();}
+ private void runAssistant(){LifecycleAudit.choice(this,true,"Started from TVSA");State.start(this);updateStatus();}
+ private void stopAssistant(){
+  if(!State.enabled(this))return;
+  dialogBuilder().setTitle("Pause assistant?").setMessage("Automatic sharing confirmation and Host recovery will stop. TVSA will stay paused after updates and restarts until you tap Start assistant.").setNegativeButton("Keep running",null).setPositiveButton("Pause",(d,w)->{
+   LifecycleAudit.choice(this,false,"Pause confirmed in TVSA");ShareAccessibilityService.stopManual();stopService(new Intent(this,MonitorService.class));updateStatus();
+  }).show();
+ }
  private boolean granted(int step){switch(step){case 0:return State.accessibility(this);case 1:return State.listener(this);case 2:return Settings.canDrawOverlays(this);case 3:return State.battery(this);case 4:return Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;default:return false;}}
  private void showStep(){
   if(isFinishing()||setupStep<0)return;
