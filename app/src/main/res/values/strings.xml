@@ -16,4 +16,9 @@
    <item name="android:navigationBarColor">#111315</item>
    <item name="android:windowBackground">#17191C</item>
  </style>
+ <string name="setup_step_title">%1$d / %2$d · %3$s</string>
+ <string name="setup_reviewed">I reviewed this</string>
+ <string name="setup_skip">Skip for now</string>
+ <string name="setup_open">Open settings</string>
+ <string name="setup_close">Close</string>
 </resources>

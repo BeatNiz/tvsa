@@ -90,7 +90,10 @@ public class MainActivity extends Activity {
  }
  private LinearLayout page;private TextView stateText,permissionText;private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable refresh=new Runnable(){public void run(){updateStatus();handler.postDelayed(this,2000);}};
- private int setupStep=-1;private boolean settingsOpened;private static final int EXPORT=90,NOTIFICATIONS=91;
+ private int setupStep=-1;
+ private AlertDialog setupDialog;
+ private static final int FIRST_MANUAL_STEP=5;
+ private static final int EXPORT=90,NOTIFICATIONS=91;
  private static final String[] STEPS={"Accessibility","Notification access","Display over other apps","Battery optimization","Notifications","Manufacturer startup settings","TeamViewer Host settings"};
  private static final String[] HELP={
   "Enable TVSA screen-sharing assistant under installed accessibility services. TVSA inspects permission dialogs and confirms recognized TeamViewer requests while running. It does not record or upload screen contents.",
@@ -102,10 +105,14 @@ public class MainActivity extends Activity {
   "For TeamViewer Host: enable notifications, allow unrestricted battery use and disable unused-app permission removal. Complete Host account assignment in TeamViewer itself. TVSA never handles your TeamViewer credentials."};
  @Override public void onCreate(Bundle b){configureAppearance();super.onCreate(b);if(Build.VERSION.SDK_INT>=31)getSplashScreen().setOnExitAnimationListener(splash->{
   splash.animate().alpha(0f).setDuration(180).withEndAction(splash::remove).start();
- });if(b!=null)settingsPage=b.getBoolean("settingsPage",false);build();if("REVIEW_PAUSE".equals(getIntent().getAction())){getIntent().setAction(null);handler.post(this::stopAssistant);}if(b!=null){setupStep=b.getInt("step",-1);settingsOpened=b.getBoolean("settingsOpened",false);}}
- @Override public void onSaveInstanceState(Bundle out){out.putBoolean("settingsPage",settingsPage);out.putInt("step",setupStep);out.putBoolean("settingsOpened",settingsOpened);super.onSaveInstanceState(out);}
- @Override protected void onResume(){super.onResume();resumed=true;if(State.enabled(this)&&!MonitorService.active){LifecycleAudit.event(this,"Recovering requested monitor after user opened TVSA");State.start(this);}handler.post(refresh);if(settingsOpened){settingsOpened=false;handler.postDelayed(this::showStep,300);}}
+ });if(b!=null)settingsPage=b.getBoolean("settingsPage",false);build();if("REVIEW_PAUSE".equals(getIntent().getAction())){getIntent().setAction(null);handler.post(this::stopAssistant);}if(b!=null)setupStep=b.getInt("step",-1);}
+ @Override public void onSaveInstanceState(Bundle out){out.putBoolean("settingsPage",settingsPage);out.putInt("step",setupStep);super.onSaveInstanceState(out);}
+ @Override protected void onResume(){super.onResume();resumed=true;if(State.enabled(this)&&!MonitorService.active){LifecycleAudit.event(this,"Recovering requested monitor after user opened TVSA");State.start(this);}handler.post(refresh);if(setupStep>=0)showStep();}
  @Override protected void onPause(){resumed=false;handler.removeCallbacks(refresh);super.onPause();}
+ @Override protected void onDestroy(){
+  if(setupDialog!=null)setupDialog.dismiss();
+  super.onDestroy();
+ }
  private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));if(ui!=null){ui.body(t);if(size<13){t.setTextSize(13);t.setTextColor(muted);}t.setPadding(0,dp(4),0,dp(4));}page.addView(t);return t;}
  private void heading(String s){
@@ -466,7 +473,7 @@ public class MainActivity extends Activity {
 
   button("Export event log",()->open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"TVSA-events.txt"),EXPORT));
   button("Clear event log",()->dialogBuilder().setTitle("Clear event log?").setMessage("Stored events will be removed. Monitoring will continue.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{LogStore.clear(this);toast("Event log cleared.");}).show());
-  text("TVSA 0.8.15 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
+  text("TVSA 0.8.16 • TeamViewer Host only\nIndependent app; not affiliated with TeamViewer or LlamaLab. Service detection does not prove remote connectivity. Compatibility must be tested on each device.",12,muted);
  }
  private void screenSharingCompatibility(){
   if(ManualSupport.searchActive()){toast("Search in progress. Keep Developer options open, or close the search panel to cancel.");return;}
@@ -617,14 +624,68 @@ public class MainActivity extends Activity {
  }
  private boolean granted(int step){switch(step){case 0:return State.accessibility(this);case 1:return State.listener(this);case 2:return Settings.canDrawOverlays(this);case 3:return State.battery(this);case 4:return Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;default:return false;}}
  private void showStep(){
-  if(isFinishing()||setupStep<0)return;
-  while(setupStep<5&&granted(setupStep))setupStep++;
-  if(setupStep>=STEPS.length){setupStep=-1;dialogBuilder().setTitle("Setup reviewed").setMessage("Manufacturer and Host settings must be checked manually. Tap Start assistant when ready.").setPositiveButton("Done",null).show();updateStatus();return;}
+  if(!resumed||isFinishing()||isDestroyed()||setupStep<0||setupDialog!=null)return;
+  while(setupStep<FIRST_MANUAL_STEP&&granted(setupStep))setupStep++;
+  if(setupStep>=STEPS.length){
+   setupStep=-1;
+   dialogBuilder().setTitle("Setup reviewed").setMessage("Manufacturer and Host settings must be checked manually. Tap Start assistant when ready.").setPositiveButton("Done",null).show();
+   updateStatus();
+   return;
+  }
   final int step=setupStep;
-  dialogBuilder().setTitle((step+1)+" / "+STEPS.length+" · "+STEPS[step]).setMessage(HELP[step])
-   .setPositiveButton("Open settings",(d,w)->openStep(step))
-   .setNeutralButton(step>=5?"I reviewed this":"Skip for now",(d,w)->{setupStep=step+1;showStep();})
-   .setNegativeButton("Close",(d,w)->setupStep=-1).setOnCancelListener(d->setupStep=-1).show();
+  boolean manual=step>=FIRST_MANUAL_STEP;
+  AlertDialog.Builder builder=dialogBuilder();
+  Context context=builder.getContext();
+  // Keep the actions in the same scrollable content on every Android skin.
+  // A vendor's native button panel may collapse or clip a third (neutral) button.
+  ScrollView scroll=new ScrollView(context);
+  LinearLayout panel=new LinearLayout(context);
+  panel.setOrientation(LinearLayout.VERTICAL);
+  panel.setPadding(dp(20),dp(16),dp(20),dp(12));
+  scroll.addView(panel,new ScrollView.LayoutParams(-1,-2));
+  TextView title=new TextView(context);
+  title.setText(getString(R.string.setup_step_title,step+1,STEPS.length,STEPS[step]));
+  if(ui!=null)ui.title(title,24);else{title.setTextSize(21);title.setTextColor(ink);}
+  if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+  panel.addView(title,-1,-2);
+  TextView detail=new TextView(context);
+  detail.setText(HELP[step]);
+  if(ui!=null)ui.body(detail);else{detail.setTextSize(15);detail.setTextColor(ink);}
+  detail.setPadding(0,dp(12),0,dp(12));panel.addView(detail,-1,-2);
+
+  Button advance=setupAction(panel,manual?R.string.setup_reviewed:R.string.setup_skip,manual);
+  Button settings=setupAction(panel,R.string.setup_open,!manual);
+  Button close=setupAction(panel,R.string.setup_close,false);
+  if(ui!=null)close.setBackground(ui.ripple(0,0,R.color.ink));
+
+  AlertDialog dialog=builder.setView(scroll).setOnCancelListener(d->setupStep=-1).create();
+  setupDialog=dialog;
+  dialog.setOnDismissListener(d->{if(setupDialog==dialog)setupDialog=null;});
+  advance.setOnClickListener(v->{
+   if(setupDialog!=dialog)return;
+   setupDialog=null;dialog.dismiss();
+   setupStep=step+1;showStep();
+  });
+  settings.setOnClickListener(v->{
+   if(setupDialog!=dialog)return;
+   setupDialog=null;dialog.dismiss();
+   openStep(step);
+  });
+  close.setOnClickListener(v->dialog.cancel());
+  dialog.show();
+  if(ui!=null&&dialog.getWindow()!=null){
+   int width=Math.min(dp(520),getResources().getDisplayMetrics().widthPixels-dp(32));
+   dialog.getWindow().setLayout(width,ViewGroup.LayoutParams.WRAP_CONTENT);
+  }
+ }
+ private Button setupAction(LinearLayout panel,int label,boolean primary){
+  Button action=new Button(panel.getContext());
+  action.setText(label);action.setAllCaps(false);
+  if(ui!=null)ui.button(action,primary,false);
+  action.setSingleLine(false);action.setMaxLines(Integer.MAX_VALUE);
+  action.setEllipsize(null);action.setMinHeight(dp(48));
+  panel.addView(action,-1,-2);
+  return action;
  }
  private void openStep(int step){
   Intent i;
@@ -637,9 +698,9 @@ public class MainActivity extends Activity {
    case 5:i=new Intent(Settings.ACTION_SETTINGS);break;
    default:i=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+State.HOST));
   }
-  settingsOpened=true;open(i);
+  if(!open(i))showStep();
  }
- private void open(Intent i){try{startActivity(i);}catch(RuntimeException e){settingsOpened=false;toast("This screen is unavailable. Open Android Settings manually.");}}
+ private boolean open(Intent i){try{startActivity(i);return true;}catch(RuntimeException e){toast("This screen is unavailable. Open Android Settings manually.");return false;}}
  private void open(Intent i,int request){try{startActivityForResult(i,request);}catch(RuntimeException e){toast("No compatible file picker available.");}}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==NOTIFICATIONS)showStep();}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if((r==EXPORT||r==92)&&result==RESULT_OK&&data!=null&&data.getData()!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException();out.write((r==92?Diagnostics.read(this)+"\n\n"+LogStore.read(this):LogStore.read(this)).getBytes(StandardCharsets.UTF_8));toast("Log exported.");}catch(IOException e){toast("Could not export log.");}}}

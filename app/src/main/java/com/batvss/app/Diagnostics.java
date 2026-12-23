@@ -8,7 +8,7 @@ final class Diagnostics {
  static String read(Context c){
   android.content.SharedPreferences p=State.prefs(c);Boolean host=HostNotificationService.hostRunning();
   long bytes=new java.io.File(c.getFilesDir(),"events.log").length()+new java.io.File(c.getFilesDir(),"events.previous.log").length();
-  return "TVSA 0.8.15 • Android "+Build.VERSION.RELEASE+"\n"+Build.MANUFACTURER+" "+Build.MODEL+
+  return "TVSA 0.8.16 • Android "+Build.VERSION.RELEASE+"\n"+Build.MANUFACTURER+" "+Build.MODEL+
    "\n"+LifecycleAudit.summary(c)+"\nKeyboard shortcuts: "+p.getBoolean("keyboardShortcuts",false)+" / "+p.getString("shortcutStatus","Not connected")+"\nKeys: Copy F"+(p.getInt("copyKey",138)-130)+" / Paste F"+(p.getInt("pasteKey",139)-130)+"\nLast shortcut: "+p.getString("shortcutLast","Not received")+" at "+time(p.getLong("shortcutLastAt",0))+"\nTransition: "+State.prefs(c).getString("transitionState","Not observed")+"\nManual support: "+(ManualSupport.active()?"Active":"Off")+"\n"+ScreenShareSettings.summary(c)+"\nVisibility search: "+VisibilitySearch.summary(c)+
    "\nAssistant: "+(State.enabled(c)?"Enabled":"Stopped")+"\nMonitor service: "+(MonitorService.active?"Running":"Not running")+
    "\nHost service signal: "+(host==null?"Unknown":host?"Present":"Missing")+
